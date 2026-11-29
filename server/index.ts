@@ -11,7 +11,6 @@ import decksRoute from './routes/decks.js'
 import tagsRoute from './routes/tags.js'
 import generateCardContent from './routes/generate-card-content.js'
 import generateAudio from './routes/generate-audio.js'
-import importMochi from './routes/import-mochi.js'
 import audioBackfill from './routes/audio-backfill.js'
 import authRoute from './routes/auth.js'
 import backupRoute from './routes/backup.js'
@@ -73,7 +72,6 @@ app.route('/api/decks', decksRoute)
 app.route('/api/tags', tagsRoute)
 app.route('/api/generate-card-content', generateCardContent)
 app.route('/api/generate-audio', generateAudio)
-app.route('/api/import/mochi', importMochi)
 app.route('/api/audio/backfill', audioBackfill)
 app.route('/api/backup', backupRoute)
 app.route('/api/restore', restoreRoute)

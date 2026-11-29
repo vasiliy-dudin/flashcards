@@ -166,18 +166,6 @@
     </section>
 
     <section class="settings-section">
-      <h3 class="settings-section__title">Import</h3>
-
-      <div class="settings-field">
-        <div>
-          <p class="settings-toggle-field__name">Mochi Cards</p>
-          <p class="settings-toggle-field__desc">Import decks and cards from a Mochi Cards <code>.zip</code> or <code>.mochi</code> export file.</p>
-        </div>
-        <AppButton variant="ghost" class="settings__import-btn" @click="showImportModal = true">Import…</AppButton>
-      </div>
-    </section>
-
-    <section class="settings-section">
       <h3 class="settings-section__title">Data</h3>
 
       <div class="settings-field">
@@ -238,12 +226,6 @@
       <p v-if="syncError" class="settings-sync-meta settings-sync-meta--error">{{ syncError }}</p>
     </section>
   </main>
-
-  <ImportMochiModal
-    v-if="showImportModal"
-    v-model="showImportModal"
-    @imported="onImported"
-  />
 </template>
 
 <script setup lang="ts">
@@ -258,9 +240,7 @@ import { fetchAllDecks } from '../api/decks'
 import { fetchAllTags } from '../api/tags'
 import type { SettingsConfig } from '../types'
 import { DEFAULT_SETTINGS } from '../types'
-import type { MochiImportResult } from '../api/import'
 import { downloadBackup, restoreFromBackup } from '../api/backup'
-import ImportMochiModal from '../components/ImportMochiModal.vue'
 import AppButton from '../components/AppButton.vue'
 import { useOnline } from '../composables/useOnline'
 import { downloadAll, LAST_SYNCED_KEY } from '../lib/sync'
@@ -273,7 +253,6 @@ const tagsStore = useTagsStore()
 const { settings } = storeToRefs(settingsStore)
 const { isOnline } = useOnline()
 
-const showImportModal = ref(false)
 const backupInProgress = ref(false)
 const backupError = ref<string | null>(null)
 const restoreInProgress = ref(false)
@@ -365,15 +344,6 @@ async function handleRestoreFileSelected(event: Event): Promise<void> {
 
 function formatSyncDate(iso: string): string {
   return new Date(iso).toLocaleString()
-}
-
-async function onImported(_result: MochiImportResult): Promise<void> {
-  const [freshCards, freshDecks, freshTags] = await Promise.all([
-    fetchAllCards(), fetchAllDecks(), fetchAllTags(),
-  ])
-  cardsStore.setCards(freshCards)
-  decksStore.setDecks(freshDecks)
-  tagsStore.setTags(freshTags)
 }
 
 function update<K extends keyof SettingsConfig>(key: K, value: SettingsConfig[K]): void {
