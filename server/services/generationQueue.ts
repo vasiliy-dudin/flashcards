@@ -5,7 +5,9 @@ import { rateLimiter } from './rateLimiter.js'
 import { incrementAndCheck } from './llmUsageTracker.js'
 import { retryWithBackoff } from './retryWithBackoff.js'
 
-const MAX_RETRY_ATTEMPTS = 3
+// Free-tier Gemini models return 503 under load for tens of seconds; 5 attempts with
+// exponential backoff (~30s total) ride that out instead of saving an empty card.
+const MAX_RETRY_ATTEMPTS = 5
 const RATE_LIMIT_STATUS = 429
 const SERVER_ERROR_STATUS_THRESHOLD = 500
 

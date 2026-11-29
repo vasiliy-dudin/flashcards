@@ -155,7 +155,7 @@ describe('GenerationQueue', () => {
     const queue = new GenerationQueue(() => makeFakeProvider(batchMock))
 
     const promise = queue.enqueue('alpha')
-    const assertion = expect(promise).rejects.toThrow('failed after 3 attempts')
+    const assertion = expect(promise).rejects.toThrow('400 Bad Request')
     await vi.runAllTimersAsync()
     await assertion
 

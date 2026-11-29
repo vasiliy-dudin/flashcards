@@ -1,4 +1,4 @@
-const BASE_DELAY_MS = 500
+const BASE_DELAY_MS = 2000
 const MAX_JITTER_MS = 250
 
 export interface RetryOptions {

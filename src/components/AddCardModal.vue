@@ -69,8 +69,8 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useCardsStore } from '../stores/cards'
 import { useTagsStore } from '../stores/tags'
 import { useSettingsStore } from '../stores/settings'
-import { createCard, updateCard as updateCardApi } from '../api/cards'
-import type { Card, DictionaryEntry } from '../types'
+import { createCard, generateContent as generateContentApi } from '../api/cards'
+import type { Card } from '../types'
 import TagsInput from './TagsInput.vue'
 import AppButton from './AppButton.vue'
 
@@ -118,54 +118,6 @@ function handleKeydown(e: KeyboardEvent): void {
 onMounted(() => document.addEventListener('keydown', handleKeydown))
 onUnmounted(() => document.removeEventListener('keydown', handleKeydown))
 
-interface AudioResponse { audioUrl?: string }
-
-function isAudioResponse(v: unknown): v is AudioResponse {
-  return typeof v === 'object' && v !== null
-}
-
-async function fetchCardContent(term: string): Promise<{ dictionary: DictionaryEntry; aiExample: string }> {
-  const degraded: { dictionary: DictionaryEntry; aiExample: string } = {
-    dictionary: { transcription: '', meanings: [] },
-    aiExample: '',
-  }
-  try {
-    const customPrompt = settingsStore.settings.aiPrompt.trim() || undefined
-    const res = await fetch('/api/generate-card-content', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ word: term, customPrompt }),
-    })
-    if (!res.ok) {
-      const errorBody = await res.json().catch(() => null) as { error?: string } | null
-      console.error('[AddCardModal] generate-card-content failed:', term, errorBody?.error ?? res.status)
-      return degraded
-    }
-    const raw = await res.json() as { dictionary?: { transcription?: string; meanings?: string[] }; aiExample?: string }
-    return {
-      dictionary: { transcription: raw.dictionary?.transcription ?? '', meanings: raw.dictionary?.meanings ?? [] },
-      aiExample: raw.aiExample ?? '',
-    }
-  } catch {
-    return degraded
-  }
-}
-
-async function fetchAudio(term: string): Promise<string | null> {
-  try {
-    const res = await fetch('/api/generate-audio', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ word: term }),
-    })
-    if (!res.ok) return null
-    const raw: unknown = await res.json()
-    return isAudioResponse(raw) ? (raw.audioUrl ?? null) : null
-  } catch {
-    return null
-  }
-}
-
 async function handleSubmit(): Promise<void> {
   const trimmedWord = word.value.trim()
   const trimmedDefinition = definition.value.trim()
@@ -197,7 +149,7 @@ async function handleSubmit(): Promise<void> {
     tags.value.forEach(tag => tagsStore.upsertTag(tag))
     isLoading.value = false
     close()
-    generateContentInBackground(saved.id, trimmedWord)
+    void generateContentInBackground(saved.id)
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Something went wrong.'
     console.error('[AddCardModal] Card creation failed:', trimmedWord, err)
@@ -206,18 +158,23 @@ async function handleSubmit(): Promise<void> {
   }
 }
 
-function generateContentInBackground(id: string, term: string): void {
+// The server persists AI content itself and generates audio on card creation,
+// so the client only refreshes its cache and never writes these fields back.
+async function generateContentInBackground(id: string): Promise<void> {
   cardsStore.startGenerating(id)
-  Promise.all([fetchCardContent(term), fetchAudio(term)])
-    .then(async ([content, audioUrl]) => {
-      const patch = { dictionary: content.dictionary, aiExample: content.aiExample, audioUrl }
-      await updateCardApi(id, patch)
-      cardsStore.updateCard(id, patch)
+  const customPrompt = settingsStore.settings.aiPrompt.trim() || undefined
+  try {
+    const updated = await generateContentApi(id, customPrompt)
+    cardsStore.updateCard(id, {
+      dictionary: updated.dictionary,
+      aiExample: updated.aiExample,
+      audioUrl: updated.audioUrl,
     })
-    .catch(err => {
-      console.error('[AddCardModal] Background generation failed:', id, term, err)
-    })
-    .finally(() => cardsStore.stopGenerating(id))
+  } catch (err) {
+    console.error('[AddCardModal] Background generation failed:', id, err)
+  } finally {
+    cardsStore.stopGenerating(id)
+  }
 }
 </script>
 
