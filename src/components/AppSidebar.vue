@@ -31,6 +31,7 @@
           v-for="deck in decks"
           :key="deck.id"
           :deck="deck"
+          :card-count="cardCountByDeckId.get(deck.id) ?? 0"
           @rename="onRenameDeck(deck.id)"
           @delete="onDeleteDeck(deck.id)"
         />
@@ -152,6 +153,15 @@ const inboxTotalCount = computed(() =>
 )
 
 const deckNameById = computed(() => new Map(decks.value.map(d => [d.id, d.name])))
+
+// Archived cards are hidden in the deck view by default, so the badge counts only visible ones
+const cardCountByDeckId = computed<Map<string, number>>(() => {
+  const counts = new Map<string, number>()
+  cards.value.forEach(card => {
+    if (!card.archived) counts.set(card.deckId, (counts.get(card.deckId) ?? 0) + 1)
+  })
+  return counts
+})
 
 const tagTreeNodes = computed<TagTreeNode[]>(() =>
   [...tags.value]

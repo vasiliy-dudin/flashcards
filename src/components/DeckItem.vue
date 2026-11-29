@@ -2,6 +2,7 @@
   <li class="deck-item" ref="itemEl">
     <router-link :to="`/deck/${deck.id}`" class="deck-item__link">
       <IconDecks /><span>{{ deck.name }}</span>
+      <span class="deck-item__count">{{ cardCount }}</span>
     </router-link>
     <button
       class="deck-item__actions-btn"
@@ -22,7 +23,7 @@ import { ref, onUnmounted } from 'vue'
 import type { Deck } from '../types'
 import IconDecks from './icons/IconDecks.vue'
 
-defineProps<{ deck: Deck }>()
+defineProps<{ deck: Deck; cardCount: number }>()
 const emit = defineEmits<{
   rename: []
   delete: []
@@ -97,6 +98,17 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
     background-color: var(--color-surface-2);
     color: var(--color-primary);
   }
+}
+
+.deck-item__count {
+  margin-left: auto;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  background-color: var(--color-surface-2);
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-full);
+  min-width: 18px;
+  text-align: center;
 }
 
 .deck-item__actions-btn {
