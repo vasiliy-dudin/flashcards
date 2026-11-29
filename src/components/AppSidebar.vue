@@ -1,7 +1,7 @@
 <template>
   <nav class="sidebar" :class="{ 'sidebar--mobile-open': uiStore.sidebarOpen }">
     <div class="sidebar__search" @focusout="onSearchFocusOut">
-      <SearchInput v-model="searchQuery" placeholder="Search cards…" />
+      <SearchInput v-model="searchQuery" class="sidebar__search-input" placeholder="Search cards…" />
       <ul v-if="searchResults.length > 0" class="sidebar__search-results">
         <li v-for="card in searchResults" :key="card.id">
           <button class="sidebar__search-result" @click="selectResult(card)">
@@ -258,6 +258,12 @@ nav {
 .sidebar__search {
   position: relative;
   padding: var(--space-3) var(--space-3) var(--space-2);
+}
+
+// Without an explicit width the input keeps its ~194px intrinsic size and overflows
+// the sidebar as soon as a vertical scrollbar takes space from it
+.sidebar__search-input {
+  width: 100%;
 }
 
 .sidebar__search-results {
