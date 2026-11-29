@@ -1,5 +1,9 @@
 <template>
-  <article class="card-item" @click="emit('open', card)">
+  <article
+    class="card-item"
+    :class="{ 'card-item--not-in-review': dueBadge.variant === 'inactive' }"
+    @click="emit('open', card)"
+  >
     <header class="card-item__header">
       <span class="card-item__word">{{ card.word }}</span>
       <span class="card-item__badge" :class="`card-item__badge--${dueBadge.variant}`">
@@ -44,7 +48,7 @@
 import { computed, ref } from 'vue'
 import type { Card } from '../types'
 import { formatDate } from '../utils/formatDate'
-import { getCardDueStatus } from '../utils/cardStatus'
+import { getCardDueStatus, isCardInReview, NOT_IN_REVIEW_LABEL } from '../utils/cardStatus'
 import { useSettingsStore } from '../stores/settings'
 import { useCardsStore } from '../stores/cards'
 import AppButton from './AppButton.vue'
@@ -53,7 +57,7 @@ import CardEditModal from './CardEditModal.vue'
 
 interface DueBadge {
   label: string
-  variant: 'overdue' | 'due' | 'future'
+  variant: 'overdue' | 'due' | 'future' | 'inactive'
 }
 
 const { card } = defineProps<{ card: Card }>()
@@ -70,6 +74,7 @@ function leafSegment(tagPath: string): string {
 }
 
 const dueBadge = computed<DueBadge>(() => {
+  if (!isCardInReview(card)) return { label: NOT_IN_REVIEW_LABEL, variant: 'inactive' }
   const status = getCardDueStatus(card.dueDate)
   if (status === 'overdue') return { label: 'Overdue', variant: 'overdue' }
   if (status === 'due') return { label: 'Due today', variant: 'due' }
@@ -139,6 +144,16 @@ function playAudio(): void {
     background-color: var(--color-surface-2);
     color: var(--color-text-muted);
   }
+
+  // Outlined instead of filled so it reads as "no schedule" rather than another due date
+  &--inactive {
+    border: 1px dashed var(--color-border);
+    color: var(--color-text-muted);
+  }
+}
+
+.card-item--not-in-review .card-item__word {
+  color: var(--color-text-muted);
 }
 
 .card-item__definition {

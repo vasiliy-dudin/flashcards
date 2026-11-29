@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getCardDueStatus } from './cardStatus'
+import { getCardDueStatus, isCardInReview } from './cardStatus'
 
 function offsetDate(days: number): string {
   const d = new Date()
@@ -27,5 +27,19 @@ describe('getCardDueStatus', () => {
 
   it('returns "future" for a date far in the future', () => {
     expect(getCardDueStatus('2099-12-31')).toBe('future')
+  })
+})
+
+describe('isCardInReview', () => {
+  it('returns true for an enrolled, active card', () => {
+    expect(isCardInReview({ inReview: true, archived: false })).toBe(true)
+  })
+
+  it('returns false for a card not enrolled in review', () => {
+    expect(isCardInReview({ inReview: false, archived: false })).toBe(false)
+  })
+
+  it('returns false for an archived card even if enrolled', () => {
+    expect(isCardInReview({ inReview: true, archived: true })).toBe(false)
   })
 })

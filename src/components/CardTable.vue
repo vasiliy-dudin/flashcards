@@ -64,9 +64,10 @@
                 :class="{ 'card-table__td--word': colDef.id === 'word' }"
               >
                 <template v-if="colDef.id === 'dueDate'">
-                  <span class="card-table__due" :class="dueBadgeClass(card.dueDate)">
+                  <span v-if="isCardInReview(card)" class="card-table__due" :class="dueBadgeClass(card.dueDate)">
                     {{ formatDate(card.dueDate) }}
                   </span>
+                  <span v-else class="card-table__due is-inactive">{{ NOT_IN_REVIEW_LABEL }}</span>
                 </template>
                 <template v-else-if="colDef.id === 'tags'">
                   {{ card.tags.join(', ') }}
@@ -96,7 +97,7 @@ import { computed, ref } from 'vue'
 import type { Card, TableColumnId } from '../types'
 import { ALL_TABLE_COLUMNS } from '../types'
 import { formatDate } from '../utils/formatDate'
-import { getCardDueStatus } from '../utils/cardStatus'
+import { getCardDueStatus, isCardInReview, NOT_IN_REVIEW_LABEL } from '../utils/cardStatus'
 import { useSettingsStore } from '../stores/settings'
 import { useCardsStore } from '../stores/cards'
 import AppButton from './AppButton.vue'
@@ -287,6 +288,11 @@ function playAudio(card: Card): void {
 
   &.is-future {
     color: var(--color-text-muted);
+  }
+
+  &.is-inactive {
+    color: var(--color-text-muted);
+    font-style: italic;
   }
 }
 
