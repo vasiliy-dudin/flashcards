@@ -20,6 +20,8 @@ body {
 #app {
   display: flex;
   height: 100vh;
+  // Mobile browsers count the collapsible toolbar into 100vh, which hides the bottom of the screen
+  height: 100dvh;
   overflow: hidden;
 }
 

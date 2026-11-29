@@ -486,6 +486,17 @@ function onCardEditSaved(updated: Card): void {
 
   .inbox__word {
     font-size: var(--font-size-xl);
+    overflow-wrap: anywhere;
+  }
+
+  .inbox__actions {
+    gap: var(--space-2);
+  }
+
+  // Four grade buttons must share a narrow screen instead of keeping their content width
+  .inbox__action-btn {
+    min-width: 0;
+    padding-inline: var(--space-2);
   }
 }
 </style>
