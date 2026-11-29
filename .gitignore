@@ -3,6 +3,7 @@ dist/
 public/audio/
 *.local
 .DS_Store
+*.tsbuildinfo
 
 # Runtime data (DB, audio, secrets) — lives on each instance
 data/

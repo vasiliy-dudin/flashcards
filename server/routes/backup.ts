@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { readFileSync, existsSync, unlinkSync } from 'fs'
 import { join, basename, resolve } from 'path'
-import { zipSync, strToU8, type Zippable, type ZipDeflateOptions } from 'fflate'
+import { zipSync, strToU8, type Zippable, type ZipOptions } from 'fflate'
 import { isNotNull, sql } from 'drizzle-orm'
 import { db, backupDb } from '../db/index.js'
 import { cards } from '../db/schema.js'
@@ -10,8 +10,8 @@ import type { BackupManifest } from '../types/backup.js'
 const AUDIO_DIR = resolve(process.cwd(), 'data', 'audio')
 const TMP_DB_PATH = resolve(process.cwd(), 'data', 'flashcards.db.backup.tmp')
 
-const STORE: ZipDeflateOptions = { level: 0 }
-const DEFLATE: ZipDeflateOptions = { level: 6 }
+const STORE: ZipOptions = { level: 0 }
+const DEFLATE: ZipOptions = { level: 6 }
 
 function queryBackupData(): { cardCount: number; audioFilenames: string[] } {
   const [{ total }] = db.select({ total: sql<number>`count(*)` }).from(cards).all()

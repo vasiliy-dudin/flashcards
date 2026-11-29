@@ -3,7 +3,7 @@
     <button
       class="app-burger"
       aria-label="Open menu"
-      :aria-expanded="uiStore.sidebarOpen.toString()"
+      :aria-expanded="uiStore.sidebarOpen"
       @click="uiStore.toggleSidebar()"
     >
       <span class="app-burger__bar" />
