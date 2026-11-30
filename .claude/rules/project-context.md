@@ -47,6 +47,11 @@ On card creation the server automatically:
             ▼
       Server (Node.js / Hono)
       ├─ GET/POST/PUT/DELETE /api/cards   → CRUD on cards
+      ├─ POST /api/cards/:id/review       → schedules one review (FSRS) and logs it
+      ├─ POST /api/cards/bulk-review      → applies queued offline reviews in time order
+      ├─ POST /api/cards/:id/reset-progress → makes the card New again and logs the reset
+      ├─ GET  /api/cards/new-introduced   → new cards started since a moment (daily limit)
+      ├─ GET/PUT /api/settings            → settings shared by all devices
       ├─ GET/POST            /api/decks   → CRUD on decks
       ├─ GET/POST            /api/tags    → CRUD on tags
       ├─ POST /api/generate-card-content      → calls LLM, returns { dictionary, aiExample }
@@ -54,7 +59,7 @@ On card creation the server automatically:
       └─ static serving of saved audio files
             │
             ├─ SQLite (via better-sqlite3 + Drizzle ORM)
-            │   cards / decks / tags tables
+            │   cards / decks / tags / review_logs / app_settings tables
             │
             ▼
       External services (API keys live on server only, never in browser)
@@ -81,6 +86,7 @@ Audio files are stored on the server filesystem (or object storage).
 | Backend          | Node.js + Hono + @hono/node-server                 |
 | LLM              | REST → Gemini / Claude / OpenAI (env-configurable) |
 | TTS              | Google Cloud TTS Neural2 en-GB (primary)           |
+| Scheduling       | ts-fsrs (FSRS-6), shared by server and client      |
 | Language         | TypeScript                                         |
 
 ***
@@ -136,6 +142,10 @@ show a clear message, do not crash, do not silently skip audio.
       manifest.webmanifest
       icons/
 
+    shared/                       # Code used by both server and client
+      fsrs.ts                     # FSRS-6 scheduler on ts-fsrs: review, preview, reset log
+      settings.ts                 # Shared settings: type, defaults, FSRS config
+
     vite.config.ts
     rules/
       project-context.md
@@ -168,31 +178,43 @@ Tags are visible as a flat/tree list in the sidebar with card counts.
 
 ### Inbox (Review Session)
 
-- Shows all cards due today across all decks.
+- Shows cards due by the end of the user's local day across all decks, in this order:
+  learning steps due within 20 minutes, review cards (most overdue first), new cards up to the daily limit.
+- The daily new-card limit counts new cards already started today (from the review log, all devices).
 - One card at a time: front shown → user recalls → reveals back.
-- Four response buttons: **Again / Hard / Good / Easy** (FSRS grades 1–4).
+- Four response buttons: **Again / Hard / Good / Easy** (FSRS grades 1–4), each showing when the card would return.
+- A card sent to a learning step (1m / 10m) or relearning step (10m) comes back in the same session.
 
 ### Scheduling Algorithm — FSRS
 
-The app uses **FSRS-5** (Free Spaced Repetition Scheduler) as the sole scheduling algorithm.
+The app uses **FSRS-6** through the official **ts-fsrs** library (v6), with learning steps 1m, 10m
+and relearning step 10m. Code lives in `shared/fsrs.ts` and runs on both sides:
 
-**How it works:**
-Each card carries two persistent memory state values:
-- **Stability (S)** — the number of days until recall probability drops to 90%. Grows after each successful review; shrinks sharply after a lapse.
-- **Difficulty (D)** — how inherently hard this card is for the user (range 1–10). Adjusted after every review based on grade.
+- **Server is the source of truth.** The client sends only `{ reviewId, rating, reviewTime, timeZone }`;
+  the server schedules with its stored settings, updates the card and writes `review_logs` in one transaction.
+- **Client** uses the same code for interval hints on the buttons and for offline reviews,
+  which are queued and rescheduled by the server on sync.
+- A re-sent `reviewId` changes nothing. A review older than the card's last logged event
+  (e.g. offline on another device) is logged but does not change the card.
+- Progress reset makes the card New and logs a `Manual` (rating 0) entry with the state before.
 
-A third value, **Retrievability (R)**, is computed on demand from elapsed time and S — it represents the current probability of recall. Cards are scheduled so that R at review time equals the user's **target retention** (default 90%).
+**Why FSRS-6 and not FSRS-7 (ts-fsrs default):** FSRS-7 memory state (two stabilities) cannot be
+converted from FSRS-6 without the full review history, which the app did not store before
+`review_logs`. Plan: switch once enough history is logged; ts-fsrs `Reschedule.replay` accepts an
+initial state, but it must already be in FSRS-7 form, so cards older than the log need an estimate.
 
-**Review flow:**
-1. Before updating, compute current R from elapsed days and S.
-2. Update D based on grade (Again increases difficulty, Easy decreases it; Good keeps it stable).
-3. Update S: successful reviews (Hard/Good/Easy) grow S based on D, S, and R; a lapse (Again) sharply reduces S.
-4. Compute the next interval by inverting the forgetting curve: the number of days at which `R = targetRetention`.
-5. Optionally apply fuzz (±10%) to spread cards that were created together.
+**Cards from before FSRS state existed** (interval but no stability) are scheduled with
+stability = last interval and difficulty 5.
 
-**Parameters:** All formulas are controlled by a fixed vector of 21 weights (`w`). The defaults are Mochi's trained values. Users can override them in Settings but this requires trained data; the defaults are correct for general use.
+**Parameters:** 21 FSRS-6 weights; defaults in `shared/settings.ts`. Train them on `review_logs`
+once enough history exists (ts-fsrs optimizer guide).
 
-**User-configurable settings:** target retention rate, max interval (365 days), w parameters, apply fuzzing.
+### Settings
+
+- **Shared (server, `app_settings` table):** target retention, FSRS parameters, max interval,
+  fuzzing, retire cards, review in reverse, new cards per day, AI prompt.
+  The first device to connect after the table appears seeds it with its own values.
+- **Per device (localStorage):** theme, table columns, show translation, auto-play audio.
 
 ### Tagging
 
@@ -210,13 +232,11 @@ The user fills in:
 - **Tags** (optional — hierarchical, `/`-separated)
 
 On submit the frontend:
-1. Calls `POST /api/generate-card-content` and `POST /api/generate-audio` **in parallel**.
-   - `generate-card-content` returns `{ dictionary: { transcription, meanings }, aiExample }`.
-   - `generate-audio` returns `{ audioUrl }` or 503 (degraded gracefully).
-2. Calls `POST /api/cards` with the full payload (user fields + AI fields merged) →
-   server inserts the row into SQLite and returns the saved card.
-3. Pinia store is updated with the returned card (client cache).
-4. User-provided fields (`definition`, `examples`) are **never overwritten** by AI output.
+1. Calls `POST /api/cards` with the user fields and a New FSRS state → the server saves the card
+   and starts audio generation in the background.
+2. Calls `POST /api/cards/:id/generate-content` in the background → the server generates and
+   saves the dictionary entry and AI example; the client only refreshes its cache.
+3. User-provided fields (`definition`, `examples`) are **never overwritten** by AI output.
 
 ### Card Data Model
 
@@ -229,8 +249,13 @@ On submit the frontend:
 | `aiExample` | LLM (one sentence) | No |
 | `audioUrl` | TTS | No |
 | `tags` | User | Yes |
-| `interval`, `dueDate` | FSRS scheduler | No |
-| `stability`, `difficulty` | FSRS scheduler | No |
+| `state` (0 New, 1 Learning, 2 Review, 3 Relearning) | FSRS scheduler | No |
+| `dueAt`, `lastReviewAt` (ISO timestamps) | FSRS scheduler | No |
+| `stability`, `difficulty`, `reps`, `lapses`, `scheduledDays`, `learningStep` | FSRS scheduler | No |
+| `interval`, `dueDate` | Legacy mirror of the FSRS state; to be removed once nothing reads them | No |
+
+`review_logs` holds one row per review (ts-fsrs revlog shape: card state before + rating + time).
+It is never deleted with the card, so history survives for replay and parameter training.
 
 ### Tags (future)
 
