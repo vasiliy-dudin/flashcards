@@ -28,6 +28,18 @@ export interface Card {
   stability: number | null
   /** FSRS difficulty [1, 10]; null for cards not yet reviewed under FSRS */
   difficulty: number | null
+  /** FSRS state: 0 New, 1 Learning, 2 Review, 3 Relearning */
+  state: number
+  /** ISO timestamp when the card is next due; null only for cards created before the FSRS state migration */
+  dueAt: string | null
+  /** ISO timestamp of the last review; null for cards never reviewed */
+  lastReviewAt: string | null
+  reps: number
+  lapses: number
+  /** Interval assigned at the last review, in fractional days */
+  scheduledDays: number
+  /** Index of the current learning or relearning step */
+  learningStep: number
 }
 
 export interface Deck {

@@ -71,6 +71,7 @@ import { useTagsStore } from '../stores/tags'
 import { useSettingsStore } from '../stores/settings'
 import { createCard, generateContent as generateContentApi } from '../api/cards'
 import type { Card } from '../types'
+import { createNewCardSchedule } from '../../shared/fsrs'
 import TagsInput from './TagsInput.vue'
 import AppButton from './AppButton.vue'
 
@@ -124,8 +125,9 @@ async function handleSubmit(): Promise<void> {
   if (!trimmedWord || !trimmedDefinition) return
   isLoading.value = true
   error.value = ''
-  const today = new Date().toISOString().slice(0, 10)
+  const now = new Date()
   const card: Card = {
+    ...createNewCardSchedule(now),
     id: crypto.randomUUID(),
     word: trimmedWord,
     definition: trimmedDefinition,
@@ -135,13 +137,9 @@ async function handleSubmit(): Promise<void> {
     audioUrl: null,
     deckId: props.deckId,
     tags: tags.value,
-    interval: 1,
-    dueDate: today,
-    createdAt: today,
+    createdAt: now.toISOString().slice(0, 10),
     inReview: false,
     archived: false,
-    stability: null,
-    difficulty: null,
   }
   try {
     const saved = await createCard(card)

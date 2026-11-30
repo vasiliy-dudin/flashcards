@@ -118,7 +118,7 @@ import CardActionMenu from '../components/CardActionMenu.vue'
 import CardEditModal from '../components/CardEditModal.vue'
 import { useCardsStore } from '../stores/cards'
 import { useSettingsStore } from '../stores/settings'
-import { scheduleCardFsrs, type FsrsGrade } from '../utils/fsrs'
+import { createFsrsScheduler, reviewCard, type CardSchedule, type FsrsGrade, type FsrsScheduler } from '../../shared/fsrs'
 import { buildReviewQueue } from '../utils/buildReviewQueue'
 import { splitHighlight } from '../utils/highlightWord'
 import { updateCard as updateCardApi } from '../api/cards'
@@ -136,6 +136,7 @@ const totalCount = ref(0)
 const isRevealed = ref(false)
 const persistError = ref('')
 const editingCard = ref<Card | null>(null)
+let scheduler: FsrsScheduler | null = null
 
 const currentCard = computed<Card | undefined>(() => queue.value[0])
 const reviewedCount = computed<number>(() => totalCount.value - queue.value.length)
@@ -155,6 +156,12 @@ onMounted(async () => {
   const due = buildReviewQueue(cardsStore.cards, today, settingsStore.settings)
   queue.value = due
   totalCount.value = due.length
+  try {
+    scheduler = await createFsrsScheduler(settingsStore.settings)
+  } catch (err) {
+    persistError.value = 'Could not start the review. Check the FSRS settings.'
+    console.error('[InboxView] Failed to create FSRS scheduler:', err)
+  }
 })
 
 function playAudio(): void {
@@ -182,9 +189,7 @@ async function registerBackgroundSync(): Promise<void> {
   }
 }
 
-type ReviewPatch = Pick<Card, 'interval' | 'dueDate' | 'stability' | 'difficulty'>
-
-async function persistReview(card: Card, patch: ReviewPatch): Promise<boolean> {
+async function persistReview(card: Card, patch: CardSchedule): Promise<boolean> {
   if (isOnline.value) {
     try {
       await updateCardApi(card.id, patch)
@@ -215,9 +220,16 @@ async function persistReview(card: Card, patch: ReviewPatch): Promise<boolean> {
 
 async function submitReview(grade: FsrsGrade): Promise<void> {
   const card = queue.value[0]
-  if (!card) return
+  if (!card || !scheduler) return
   persistError.value = ''
-  const patch = scheduleCardFsrs(card, grade, settingsStore.settings)
+  let patch: CardSchedule
+  try {
+    patch = reviewCard(scheduler, card, grade, new Date(), crypto.randomUUID()).schedule
+  } catch (err) {
+    persistError.value = 'Could not schedule this card. Please reload the page.'
+    console.error('[InboxView] Failed to schedule card review:', card.id, err)
+    return
+  }
   if (!await persistReview(card, patch)) return
   cardsStore.updateCard(card.id, patch)
   queue.value = queue.value.slice(1)

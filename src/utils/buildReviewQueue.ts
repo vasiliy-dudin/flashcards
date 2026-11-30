@@ -1,9 +1,10 @@
+import { State } from 'ts-fsrs'
 import type { Card, SettingsConfig } from '../types'
 
 type QueueConfig = Pick<SettingsConfig, 'retireCards' | 'maxIntervalDays' | 'limitNewCardsPerDay'>
 
 function isNewCard(card: Card): boolean {
-  return card.interval === 1 && card.dueDate === card.createdAt
+  return card.state === State.New
 }
 
 /** Filters and sorts cards into the review queue based on current settings. */

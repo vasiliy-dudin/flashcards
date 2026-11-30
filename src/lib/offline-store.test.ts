@@ -32,6 +32,13 @@ const MOCK_CARD: Card = {
   archived: false,
   stability: null,
   difficulty: null,
+  state: 2,
+  dueAt: '2026-06-01T00:00:00.000Z',
+  lastReviewAt: '2026-05-31T00:00:00.000Z',
+  reps: 1,
+  lapses: 0,
+  scheduledDays: 1,
+  learningStep: 0,
 }
 
 const MOCK_DECK: Deck = {
