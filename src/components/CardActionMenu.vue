@@ -62,7 +62,12 @@
 import { ref, onUnmounted } from 'vue'
 import { useFloating, flip, shift, offset } from '@floating-ui/vue'
 import type { Card } from '../types'
-import { updateCard as updateCardApi, deleteCard as deleteCardApi, generateContent as generateContentApi } from '../api/cards'
+import {
+  updateCard as updateCardApi,
+  deleteCard as deleteCardApi,
+  generateContent as generateContentApi,
+  resetProgress as resetProgressApi,
+} from '../api/cards'
 import { useCardsStore } from '../stores/cards'
 import { useTagsStore } from '../stores/tags'
 import { useSettingsStore } from '../stores/settings'
@@ -146,10 +151,9 @@ async function onResetProgress(): Promise<void> {
   if (isUpdating.value) return
   isUpdating.value = true
   closeMenu()
-  const today = new Date().toISOString().slice(0, 10)
   try {
-    const updated = await updateCardApi(card.id, { interval: 1, dueDate: today })
-    cardsStore.updateCard(card.id, { interval: updated.interval, dueDate: updated.dueDate })
+    const updated = await resetProgressApi(card.id)
+    cardsStore.updateCard(card.id, updated)
     emit('updated', updated)
   } catch (err) {
     console.error('[CardActionMenu] resetProgress failed:', card.id, err)

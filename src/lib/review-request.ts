@@ -21,6 +21,11 @@ export function pickFsrsConfig(settings: SettingsConfig): FsrsConfig {
   }
 }
 
+/** Returns the device's IANA time zone, so the server writes due dates in the user's calendar. */
+export function currentTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone
+}
+
 /** Builds a review with a fresh id, so a re-sent copy of it is recognised by the server. */
 export function createReviewRequest(grade: FsrsGrade, settings: SettingsConfig, now: Date): ReviewRequest {
   return {
@@ -28,6 +33,6 @@ export function createReviewRequest(grade: FsrsGrade, settings: SettingsConfig, 
     rating: grade,
     reviewTime: now.toISOString(),
     config: pickFsrsConfig(settings),
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    timeZone: currentTimeZone(),
   }
 }

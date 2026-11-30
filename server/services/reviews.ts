@@ -1,9 +1,12 @@
-import { eq } from 'drizzle-orm'
+import { randomUUID } from 'node:crypto'
+import { eq, max } from 'drizzle-orm'
 import { State } from 'ts-fsrs'
 import { db } from '../db/index.js'
 import { cards, reviewLogs } from '../db/schema.js'
 import {
   createFsrsScheduler,
+  createNewCardSchedule,
+  createResetLog,
   createReviewLog,
   reviewCard,
   type FsrsConfig,
@@ -48,8 +51,10 @@ function resolveReviewTime(reviewTime: string, now: Date): Date {
   return time > now ? now : time
 }
 
-function isOlderThanLastReview(card: CardRow, reviewTime: Date): boolean {
-  return card.lastReviewAt !== null && reviewTime < new Date(card.lastReviewAt)
+// The latest logged event also covers a progress reset, after which the card has no lastReviewAt
+function isOlderThanLastEvent(card: CardRow, latestLogTime: string | null, reviewTime: Date): boolean {
+  const eventTimes = [card.lastReviewAt, latestLogTime].filter((time): time is string => time !== null)
+  return eventTimes.some(time => reviewTime < new Date(time))
 }
 
 function recordReview(scheduler: FsrsScheduler, request: ReviewRequest, reviewTime: Date): ReviewResult {
@@ -61,8 +66,9 @@ function recordReview(scheduler: FsrsScheduler, request: ReviewRequest, reviewTi
     if (!card) return { status: 'card-not-found', card: null }
 
     const input: ReviewInput = { grade: request.rating, now: reviewTime, reviewId: request.reviewId, timeZone: request.timeZone }
-    // An offline review older than the card's last review is kept for history but must not roll back newer progress
-    if (isOlderThanLastReview(card, reviewTime)) {
+    const latestLog = tx.select({ time: max(reviewLogs.reviewTime) }).from(reviewLogs).where(eq(reviewLogs.cardId, card.id)).get()
+    // An offline review older than the card's last event is kept for history but must not roll back newer progress
+    if (isOlderThanLastEvent(card, latestLog?.time ?? null, reviewTime)) {
       tx.insert(reviewLogs).values(createReviewLog(card, input)).run()
       return { status: 'stale', card }
     }
@@ -78,6 +84,16 @@ function recordReview(scheduler: FsrsScheduler, request: ReviewRequest, reviewTi
 export async function applyReview(request: ReviewRequest, now: Date = new Date()): Promise<ReviewResult> {
   const scheduler = await getScheduler(request.config)
   return recordReview(scheduler, request, resolveReviewTime(request.reviewTime, now))
+}
+
+/** Makes a card New again and logs the reset with the state it had; returns null when the card does not exist. */
+export function resetCardProgress(cardId: string, timeZone: string, now: Date = new Date()): CardRow | null {
+  return db.transaction((tx): CardRow | null => {
+    const card = tx.select().from(cards).where(eq(cards.id, cardId)).get()
+    if (!card) return null
+    tx.insert(reviewLogs).values(createResetLog(card, now, randomUUID())).run()
+    return tx.update(cards).set(createNewCardSchedule(now, timeZone)).where(eq(cards.id, cardId)).returning().get() ?? null
+  }, { behavior: 'immediate' })
 }
 
 // Same due-date rule as the FSRS state migration; legacy reviews carry no rating, so they are not logged

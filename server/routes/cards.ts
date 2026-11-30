@@ -4,8 +4,8 @@ import { db } from '../db/index.js'
 import { cards } from '../db/schema.js'
 import { generateAudio } from '../services/tts.js'
 import { generationQueue } from '../services/generationQueue.js'
-import { applyBulkReviews, applyReview, InvalidReviewConfigError } from '../services/reviews.js'
-import { isReviewRequest } from '../services/reviewValidation.js'
+import { applyBulkReviews, applyReview, InvalidReviewConfigError, resetCardProgress } from '../services/reviews.js'
+import { isReviewRequest, isTimeZone } from '../services/reviewValidation.js'
 
 type CardInsert = typeof cards.$inferInsert
 
@@ -154,6 +154,22 @@ app.post('/:id/review', async (c) => {
     const message = err instanceof Error ? err.message : String(err)
     console.error('[cards] POST review failed:', request.cardId, message)
     return c.json({ error: `Review failed: ${message}` }, 500)
+  }
+})
+
+app.post('/:id/reset-progress', async (c) => {
+  const id = c.req.param('id')
+  const body: unknown = await c.req.json().catch(() => null)
+  const timeZone = typeof body === 'object' && body !== null ? (body as Record<string, unknown>).timeZone : undefined
+  if (!isTimeZone(timeZone)) return c.json({ error: 'Body must be { timeZone } with an IANA time zone' }, 400)
+  try {
+    const row = resetCardProgress(id, timeZone)
+    if (!row) return c.json({ error: 'Card not found' }, 404)
+    return c.json(row)
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    console.error('[cards] POST reset-progress failed:', id, message)
+    return c.json({ error: `Reset failed: ${message}` }, 500)
   }
 })
 

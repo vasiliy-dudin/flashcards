@@ -1,4 +1,4 @@
-import type { ReviewRequest } from '../lib/review-request'
+import { currentTimeZone, type ReviewRequest } from '../lib/review-request'
 import type { Card } from '../types'
 import { apiFetch } from './fetch'
 
@@ -38,6 +38,17 @@ export async function submitReview(id: string, request: ReviewRequest): Promise<
   if (!res.ok) throw new Error(`Failed to save review for card ${id}: ${res.status}`)
   const body = await res.json() as { card: Card }
   return body.card
+}
+
+/** Makes the card New again on the server and logs the reset; returns the updated card. */
+export async function resetProgress(id: string): Promise<Card> {
+  const res = await apiFetch(`/api/cards/${id}/reset-progress`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ timeZone: currentTimeZone() }),
+  })
+  if (!res.ok) throw new Error(`Failed to reset progress for card ${id}: ${res.status}`)
+  return res.json() as Promise<Card>
 }
 
 export async function deleteCard(id: string): Promise<void> {

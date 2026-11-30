@@ -301,3 +301,24 @@ describe('POST /api/cards', () => {
     expect(json.state).toBe(0)
   })
 })
+
+describe('POST /api/cards/:id/reset-progress', () => {
+  beforeEach(cleanUpReviewCard)
+  afterEach(cleanUpReviewCard)
+
+  it('returns the reset card', async () => {
+    insertReviewCard()
+    const res = await postJson(`/${REVIEW_CARD_ID}/reset-progress`, { timeZone: 'Europe/Moscow' })
+    expect(res.status).toBe(200)
+    expect((await res.json() as typeof cards.$inferSelect).state).toBe(0)
+  })
+
+  it('returns 400 without a valid time zone', async () => {
+    insertReviewCard()
+    expect((await postJson(`/${REVIEW_CARD_ID}/reset-progress`, { timeZone: 'Mars/Olympus' })).status).toBe(400)
+  })
+
+  it('returns 404 when the card does not exist', async () => {
+    expect((await postJson(`/${REVIEW_CARD_ID}/reset-progress`, { timeZone: 'UTC' })).status).toBe(404)
+  })
+})

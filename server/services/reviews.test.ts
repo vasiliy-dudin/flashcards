@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { eq, inArray } from 'drizzle-orm'
 import { db } from '../db/index.js'
 import { cards, reviewLogs } from '../db/schema.js'
-import { applyBulkReviews, applyReview, InvalidReviewConfigError } from './reviews.js'
+import { applyBulkReviews, applyReview, InvalidReviewConfigError, resetCardProgress } from './reviews.js'
 import type { ReviewRequest } from './reviewValidation.js'
 
 const CARD_ID = 'test-reviews-card'
@@ -169,5 +169,43 @@ describe('applyBulkReviews', () => {
   it('marks malformed entries invalid and still applies the rest', async () => {
     const statuses = await applyBulkReviews([{ nonsense: true }, makeRequest()], NOW)
     expect(statuses).toEqual(['invalid', 'applied'])
+  })
+})
+
+describe('resetCardProgress', () => {
+  beforeEach(() => {
+    cleanUp()
+    insertNewCard({
+      state: STATE_REVIEW, stability: 30, difficulty: 6, reps: 5, lapses: 1, scheduledDays: 25,
+      interval: 25, lastReviewAt: '2026-11-01T10:00:00.000Z', dueAt: '2026-11-26T10:00:00.000Z',
+    })
+  })
+  afterEach(cleanUp)
+
+  it('makes the card New and due now, clearing its memory state', () => {
+    const card = resetCardProgress(CARD_ID, 'UTC', NOW)
+    expect(card).toMatchObject({
+      state: STATE_NEW, stability: null, difficulty: null, reps: 0, lapses: 0,
+      scheduledDays: 0, lastReviewAt: null, dueAt: NOW.toISOString(), dueDate: '2026-11-30',
+    })
+  })
+
+  it('logs the reset with the state the card had before', () => {
+    resetCardProgress(CARD_ID, 'UTC', NOW)
+    expect(readLogs()).toEqual([expect.objectContaining({
+      rating: 0, reviewTime: NOW.toISOString(), state: STATE_REVIEW, stability: 30, difficulty: 6,
+    })])
+  })
+
+  it('returns null for a missing card', () => {
+    expect(resetCardProgress(MISSING_CARD_ID, 'UTC', NOW)).toBeNull()
+  })
+
+  it('treats an offline review made before the reset as stale', async () => {
+    resetCardProgress(CARD_ID, 'UTC', NOW)
+    const beforeReset = new Date(NOW.getTime() - MS_PER_HOUR).toISOString()
+    const result = await applyReview(makeRequest({ reviewTime: beforeReset }), NOW)
+    expect(result.status).toBe('stale')
+    expect(readCard()).toMatchObject({ state: STATE_NEW, reps: 0 })
   })
 })

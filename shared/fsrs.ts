@@ -1,6 +1,9 @@
-import { DefaultScheduler, State } from 'ts-fsrs'
+import { DefaultScheduler, Rating, State } from 'ts-fsrs'
 
 export type FsrsGrade = 1 | 2 | 3 | 4
+
+/** Rating logged for a progress reset; ts-fsrs replays skip Manual entries, and they mark where history restarts. */
+export const RESET_RATING = Rating.Manual
 
 /** Scheduler settings; names match the client SettingsConfig fields. */
 export interface FsrsConfig {
@@ -34,7 +37,7 @@ export interface SchedulableCard extends CardSchedule {
 export interface ReviewLogEntry {
   id: string
   cardId: string
-  rating: FsrsGrade
+  rating: FsrsGrade | typeof RESET_RATING
   reviewTime: string
   state: number
   stability: number | null
@@ -94,8 +97,8 @@ export function toLocalDateString(date: Date, timeZone?: string): string {
   return `${part('year')}-${part('month')}-${part('day')}`
 }
 
-/** Returns the scheduler fields for a card that has never been reviewed. */
-export function createNewCardSchedule(now: Date): CardSchedule {
+/** Returns the scheduler fields for a card that has never been reviewed, due immediately. */
+export function createNewCardSchedule(now: Date, timeZone?: string): CardSchedule {
   return {
     state: State.New,
     dueAt: now.toISOString(),
@@ -107,7 +110,7 @@ export function createNewCardSchedule(now: Date): CardSchedule {
     scheduledDays: 0,
     learningStep: 0,
     interval: 0,
-    dueDate: toLocalDateString(now),
+    dueDate: toLocalDateString(now, timeZone),
   }
 }
 
@@ -162,13 +165,19 @@ function toCardSchedule(next: ReviewedCard, timeZone?: string): CardSchedule {
   }
 }
 
-function toReviewLog(card: SchedulableCard, before: SchedulerCard, input: ReviewInput): ReviewLogEntry {
+interface LogEvent {
+  id: string
+  rating: ReviewLogEntry['rating']
+  time: Date
+}
+
+function toReviewLog(card: SchedulableCard, before: SchedulerCard, event: LogEvent): ReviewLogEntry {
   const isNew = before.state === State.New
   return {
-    id: input.reviewId,
+    id: event.id,
     cardId: card.id,
-    rating: input.grade,
-    reviewTime: input.now.toISOString(),
+    rating: event.rating,
+    reviewTime: event.time.toISOString(),
     state: before.state,
     stability: isNew ? null : before.stability,
     difficulty: isNew ? null : before.difficulty,
@@ -190,7 +199,12 @@ export function previewDueTimes(scheduler: FsrsScheduler, card: SchedulableCard,
 
 /** Returns the log entry for a review without scheduling it, e.g. for a review older than the card's last one. */
 export function createReviewLog(card: SchedulableCard, input: ReviewInput): ReviewLogEntry {
-  return toReviewLog(card, toSchedulerCard(card), input)
+  return toReviewLog(card, toSchedulerCard(card), { id: input.reviewId, rating: input.grade, time: input.now })
+}
+
+/** Returns the log entry recording that a card's progress was reset, holding the state it had before. */
+export function createResetLog(card: SchedulableCard, now: Date, logId: string): ReviewLogEntry {
+  return toReviewLog(card, toSchedulerCard(card), { id: logId, rating: RESET_RATING, time: now })
 }
 
 /** Applies a grade to a card and returns its new schedule plus the review log entry; the card is not mutated. */
@@ -199,6 +213,6 @@ export function reviewCard(scheduler: FsrsScheduler, card: SchedulableCard, inpu
   const result = scheduler.review({ card: before, grade: input.grade, now: input.now })
   return {
     schedule: toCardSchedule(result.card, input.timeZone),
-    log: toReviewLog(card, before, input),
+    log: toReviewLog(card, before, { id: input.reviewId, rating: input.grade, time: input.now }),
   }
 }

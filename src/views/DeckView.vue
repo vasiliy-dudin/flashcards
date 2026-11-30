@@ -91,7 +91,13 @@ import { useDecksStore } from '../stores/decks'
 import { useTagsStore } from '../stores/tags'
 import { useUiStore } from '../stores/ui'
 import { useSettingsStore } from '../stores/settings'
-import { updateCard as updateCardApi, deleteCard as deleteCardApi, regenerateExample as regenerateExampleApi, generateContent as generateContentApi } from '../api/cards'
+import {
+  updateCard as updateCardApi,
+  deleteCard as deleteCardApi,
+  regenerateExample as regenerateExampleApi,
+  generateContent as generateContentApi,
+  resetProgress as resetProgressApi,
+} from '../api/cards'
 import CardGrid from '../components/CardGrid.vue'
 import CardTable from '../components/CardTable.vue'
 import AddCardModal from '../components/AddCardModal.vue'
@@ -181,9 +187,19 @@ function bulkRemoveFromReview(): Promise<void> {
   return bulkUpdate({ inReview: false })
 }
 
-function bulkResetProgress(): Promise<void> {
-  const today = new Date().toISOString().slice(0, 10)
-  return bulkUpdate({ interval: 1, dueDate: today })
+async function bulkResetProgress(): Promise<void> {
+  if (isBulkLoading.value) return
+  isBulkLoading.value = true
+  const ids = [...selectedIds.value]
+  try {
+    const updatedCards = await Promise.all(ids.map(id => resetProgressApi(id)))
+    updatedCards.forEach(card => cardsStore.updateCard(card.id, card))
+    selectedIds.value = new Set()
+  } catch (err) {
+    console.error('[DeckView] Bulk reset progress failed:', err)
+  } finally {
+    isBulkLoading.value = false
+  }
 }
 
 async function bulkGenerateExamples(): Promise<void> {

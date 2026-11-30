@@ -38,7 +38,8 @@ function isIsoTimestamp(value: unknown): value is string {
   return typeof value === 'string' && !Number.isNaN(Date.parse(value))
 }
 
-function isTimeZone(value: unknown): value is string {
+/** Returns true when the value is an IANA time zone name the runtime knows. */
+export function isTimeZone(value: unknown): value is string {
   if (typeof value !== 'string') return false
   try {
     new Intl.DateTimeFormat('en-CA', { timeZone: value })
