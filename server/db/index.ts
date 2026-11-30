@@ -4,6 +4,7 @@ import { fileURLToPath } from 'url'
 import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
+import { applyFsrsStateMigration } from './fsrs-migration.js'
 import * as schema from './schema.js'
 
 const ROOT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -51,6 +52,9 @@ function applyStartupPatches(): void {
     ).run()
     console.log('[db] Created llm_usage table via startup patch')
   }
+
+  // Must run after the patches above: it reads the stability column they add
+  applyFsrsStateMigration(sqlite)
 }
 
 migrate(db, { migrationsFolder: MIGRATIONS_DIR })
