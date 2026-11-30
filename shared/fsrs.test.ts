@@ -4,6 +4,7 @@ import {
   createFsrsScheduler,
   createNewCardSchedule,
   createReviewLog,
+  previewDueTimes,
   reviewCard,
   toLocalDateString,
   type FsrsConfig,
@@ -193,5 +194,18 @@ describe('createReviewLog', () => {
       stability: 7,
       difficulty: 5,
     })
+  })
+})
+
+describe('previewDueTimes', () => {
+  it('matches the due time a real review of each grade produces', async () => {
+    const scheduler = await createFsrsScheduler(TEST_CONFIG)
+    const card = makeReviewCard()
+    const preview = previewDueTimes(scheduler, card, NOW)
+    expect([...preview.keys()]).toEqual([1, 2, 3, 4])
+    for (const grade of [1, 2, 3, 4] as const) {
+      const { schedule } = reviewCard(scheduler, card, { grade, now: NOW, reviewId: REVIEW_ID })
+      expect(preview.get(grade)?.toISOString()).toBe(schedule.dueAt)
+    }
   })
 })

@@ -179,6 +179,15 @@ function toReviewLog(card: SchedulableCard, before: SchedulerCard, input: Review
   }
 }
 
+/** Returns when the card would next be due for each grade, without changing anything. */
+export function previewDueTimes(scheduler: FsrsScheduler, card: SchedulableCard, now: Date): Map<FsrsGrade, Date> {
+  const dueTimes = new Map<FsrsGrade, Date>()
+  for (const item of scheduler.preview({ card: toSchedulerCard(card), now })) {
+    dueTimes.set(item.grade as FsrsGrade, item.card.dueAt)
+  }
+  return dueTimes
+}
+
 /** Returns the log entry for a review without scheduling it, e.g. for a review older than the card's last one. */
 export function createReviewLog(card: SchedulableCard, input: ReviewInput): ReviewLogEntry {
   return toReviewLog(card, toSchedulerCard(card), input)

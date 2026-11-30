@@ -95,10 +95,19 @@
       </div>
 
       <div v-if="isRevealed" class="inbox__actions">
-        <AppButton variant="danger" size="lg" class="inbox__action-btn" @click="submitReview(1)">Again</AppButton>
-        <AppButton variant="secondary" size="lg" class="inbox__action-btn" @click="submitReview(2)">Hard</AppButton>
-        <AppButton variant="success" size="lg" class="inbox__action-btn" @click="submitReview(3)">Good</AppButton>
-        <AppButton variant="primary" size="lg" class="inbox__action-btn" @click="submitReview(4)">Easy</AppButton>
+        <AppButton
+          v-for="button in GRADE_BUTTONS"
+          :key="button.grade"
+          :variant="button.variant"
+          size="lg"
+          class="inbox__action-btn"
+          @click="submitReview(button.grade)"
+        >
+          {{ button.label }}
+          <span v-if="intervalLabels.get(button.grade)" class="inbox__action-interval">
+            {{ intervalLabels.get(button.grade) }}
+          </span>
+        </AppButton>
       </div>
     </template>
     <CardEditModal
@@ -111,15 +120,31 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, shallowRef } from 'vue'
 import type { Card } from '../types'
 import AppButton from '../components/AppButton.vue'
 import CardActionMenu from '../components/CardActionMenu.vue'
 import CardEditModal from '../components/CardEditModal.vue'
 import { useCardsStore } from '../stores/cards'
 import { useSettingsStore } from '../stores/settings'
-import { createFsrsScheduler, reviewCard, type CardSchedule, type FsrsGrade, type FsrsScheduler } from '../../shared/fsrs'
+import {
+  createFsrsScheduler,
+  previewDueTimes,
+  reviewCard,
+  type CardSchedule,
+  type FsrsGrade,
+  type FsrsScheduler,
+} from '../../shared/fsrs'
 import { buildReviewQueue } from '../utils/buildReviewQueue'
+import { formatInterval } from '../utils/formatInterval'
+import {
+  completeReview,
+  pickNextCard,
+  removeFromSession,
+  replaceInSession,
+  sessionSize,
+  type ReviewSession,
+} from '../utils/reviewSession'
 import { splitHighlight } from '../utils/highlightWord'
 import { submitReview as submitReviewApi } from '../api/cards'
 import { useOnline } from '../composables/useOnline'
@@ -133,15 +158,38 @@ const cardsStore = useCardsStore()
 const settingsStore = useSettingsStore()
 const { isOnline } = useOnline()
 
-const queue = ref<Card[]>([])
-const totalCount = ref(0)
+type ButtonVariant = 'danger' | 'secondary' | 'success' | 'primary'
+
+const GRADE_BUTTONS: ReadonlyArray<{ grade: FsrsGrade; label: string; variant: ButtonVariant }> = [
+  { grade: 1, label: 'Again', variant: 'danger' },
+  { grade: 2, label: 'Hard', variant: 'secondary' },
+  { grade: 3, label: 'Good', variant: 'success' },
+  { grade: 4, label: 'Easy', variant: 'primary' },
+]
+
+const session = ref<ReviewSession>({ main: [], learning: [] })
+const currentCard = ref<Card | undefined>(undefined)
+const reviewedCount = ref(0)
 const isRevealed = ref(false)
 const persistError = ref('')
 const editingCard = ref<Card | null>(null)
-let scheduler: FsrsScheduler | null = null
+const scheduler = shallowRef<FsrsScheduler | null>(null)
 
-const currentCard = computed<Card | undefined>(() => queue.value[0])
-const reviewedCount = computed<number>(() => totalCount.value - queue.value.length)
+const totalCount = computed<number>(() => reviewedCount.value + sessionSize(session.value))
+const intervalLabels = computed<Map<FsrsGrade, string>>(() => {
+  const labels = new Map<FsrsGrade, string>()
+  if (!isRevealed.value || !currentCard.value || !scheduler.value) return labels
+  const now = new Date()
+  try {
+    for (const [grade, dueAt] of previewDueTimes(scheduler.value, currentCard.value, now)) {
+      labels.set(grade, formatInterval(dueAt.getTime() - now.getTime()))
+    }
+  } catch (err) {
+    // Hints are optional: without them the buttons still work
+    console.error('[InboxView] Failed to preview intervals:', currentCard.value.id, err)
+  }
+  return labels
+})
 const isReverse = computed<boolean>(() => settingsStore.settings.reviewInReverse)
 const aiExampleParts = computed(() => splitHighlight(currentCard.value?.aiExample ?? '', currentCard.value?.word ?? ''))
 
@@ -155,16 +203,20 @@ onMounted(async () => {
     }
   }
   const today = new Date().toISOString().slice(0, 10)
-  const due = buildReviewQueue(cardsStore.cards, today, settingsStore.settings)
-  queue.value = due
-  totalCount.value = due.length
+  session.value = { main: buildReviewQueue(cardsStore.cards, today, settingsStore.settings), learning: [] }
+  showNextCard()
   try {
-    scheduler = await createFsrsScheduler(settingsStore.settings)
+    scheduler.value = await createFsrsScheduler(settingsStore.settings)
   } catch (err) {
     // Online reviews are scheduled by the server; only offline reviews need this, and they report it themselves
     console.error('[InboxView] Failed to create FSRS scheduler:', err)
   }
 })
+
+function showNextCard(): void {
+  currentCard.value = pickNextCard(session.value, new Date())
+  isRevealed.value = false
+}
 
 function playAudio(): void {
   const url = currentCard.value?.audioUrl
@@ -203,13 +255,13 @@ async function saveReviewOnline(card: Card, request: ReviewRequest): Promise<Car
 
 // Offline the schedule is computed locally only to update this device; the server recomputes it on sync
 async function saveReviewOffline(card: Card, request: ReviewRequest): Promise<CardSchedule | null> {
-  if (!scheduler) {
+  if (!scheduler.value) {
     persistError.value = 'Offline review is unavailable. Check the FSRS settings.'
     return null
   }
   try {
     const input = { grade: request.rating, now: new Date(request.reviewTime), reviewId: request.reviewId, timeZone: request.timeZone }
-    const { schedule } = reviewCard(scheduler, card, input)
+    const { schedule } = reviewCard(scheduler.value, card, input)
     await addPendingReview({
       id: request.reviewId,
       cardId: card.id,
@@ -227,15 +279,16 @@ async function saveReviewOffline(card: Card, request: ReviewRequest): Promise<Ca
 }
 
 async function submitReview(grade: FsrsGrade): Promise<void> {
-  const card = queue.value[0]
+  const card = currentCard.value
   if (!card) return
   persistError.value = ''
   const request = createReviewRequest(grade, settingsStore.settings, new Date())
   const saved = isOnline.value ? await saveReviewOnline(card, request) : await saveReviewOffline(card, request)
   if (!saved) return
   cardsStore.updateCard(card.id, saved)
-  queue.value = queue.value.slice(1)
-  isRevealed.value = false
+  session.value = completeReview(session.value, { ...card, ...saved }, new Date())
+  reviewedCount.value += 1
+  showNextCard()
   if (!isOnline.value) {
     // The review is already queued; a failed sync registration only delays upload until the next Inbox visit
     registerBackgroundSync().catch((err: unknown) => {
@@ -245,26 +298,26 @@ async function submitReview(grade: FsrsGrade): Promise<void> {
 }
 
 function onCardDeleted(): void {
-  queue.value = queue.value.slice(1)
-  totalCount.value = Math.max(0, totalCount.value - 1)
-  isRevealed.value = false
+  if (!currentCard.value) return
+  session.value = removeFromSession(session.value, currentCard.value.id)
+  showNextCard()
 }
 
 function onCardUpdated(updated: Card): void {
-  if (queue.value.length === 0) return
+  if (!currentCard.value) return
   if (updated.archived || !updated.inReview) {
     onCardDeleted()
-  } else {
-    queue.value = [updated, ...queue.value.slice(1)]
-    isRevealed.value = false
+    return
   }
+  session.value = replaceInSession(session.value, updated)
+  currentCard.value = updated
+  isRevealed.value = false
 }
 
 function onCardEditSaved(updated: Card): void {
   editingCard.value = null
-  if (queue.value.length > 0 && queue.value[0].id === updated.id) {
-    queue.value = [updated, ...queue.value.slice(1)]
-  }
+  session.value = replaceInSession(session.value, updated)
+  if (currentCard.value?.id === updated.id) currentCard.value = updated
 }
 </script>
 
@@ -486,8 +539,15 @@ function onCardEditSaved(updated: Card): void {
 
 .inbox__action-btn {
   flex: 1;
+  flex-direction: column;
   font-size: var(--font-size-base);
   border-radius: var(--radius-md);
+}
+
+.inbox__action-interval {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-normal);
+  opacity: 0.8;
 }
 
 @media (max-width: #{$bp-mobile}) {
