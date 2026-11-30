@@ -1,52 +1,34 @@
 <template>
-  <div class="view-toggle">
-    <button
-      class="view-toggle__btn"
-      :class="{ 'is-active': modelValue === 'grid' }"
-      title="Grid view"
-      @click="emit('update:modelValue', 'grid')"
-    >▦</button>
-    <button
-      class="view-toggle__btn"
-      :class="{ 'is-active': modelValue === 'table' }"
-      title="Table view"
-      @click="emit('update:modelValue', 'table')"
-    >☰</button>
-  </div>
+  <wa-radio-group
+    class="wa-visually-hidden-label"
+    label="View mode"
+    orientation="horizontal"
+    size="s"
+    :value="modelValue"
+    @change="onChange"
+  >
+    <wa-radio appearance="button" value="grid" title="Grid view">
+      <wa-icon name="table-cells-large" label="Grid view" />
+    </wa-radio>
+    <wa-radio appearance="button" value="table" title="Table view">
+      <wa-icon name="list" label="Table view" />
+    </wa-radio>
+  </wa-radio-group>
 </template>
 
 <script setup lang="ts">
+import WaRadioGroup from '@awesome.me/webawesome/dist/components/radio-group/radio-group.js'
+import { VIEW_MODES } from '../stores/ui'
 import type { ViewMode } from '../stores/ui'
 
 defineProps<{ modelValue: ViewMode }>()
 const emit = defineEmits<{ 'update:modelValue': [value: ViewMode] }>()
+
+/** Emits the picked view mode, ignoring values that are not a known mode. */
+function onChange(event: Event): void {
+  const group = event.currentTarget
+  if (!(group instanceof WaRadioGroup)) return
+  const mode = VIEW_MODES.find(m => m === group.value)
+  if (mode !== undefined) emit('update:modelValue', mode)
+}
 </script>
-
-<style lang="scss" scoped>
-.view-toggle {
-  display: flex;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-}
-
-.view-toggle__btn {
-  padding: var(--space-2) var(--space-3);
-  background: transparent;
-  border: none;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  font-size: var(--font-size-base);
-  transition: background-color var(--transition-fast), color var(--transition-fast);
-
-  &:hover {
-    background-color: var(--color-surface-2);
-    color: var(--color-text);
-  }
-
-  &.is-active {
-    background-color: var(--color-surface-2);
-    color: var(--color-primary);
-  }
-}
-</style>

@@ -1,33 +1,39 @@
 <template>
-  <div ref="containerRef" class="tags-input" @click="onContainerClick">
-    <span v-for="tag in modelValue" :key="tag" class="tags-input__chip">
-      {{ tag }}
-      <button
-        type="button"
-        class="tags-input__remove"
-        :aria-label="`Remove tag ${tag}`"
-        @mousedown.stop
-        @click.stop="removeTag(tag)"
-      >×</button>
-    </span>
-    <input
-      ref="inputRef"
-      v-model="draft"
-      class="tags-input__field"
-      type="text"
-      placeholder="Add tag…"
-      :disabled="disabled"
-      @focus="onFocus"
-      @keydown="onKeydown"
-      @blur="onBlur"
-    />
-    <Teleport to="body">
-      <ul
-        v-if="showDropdown"
-        class="tags-input__dropdown"
-        :style="dropdownStyle"
-        role="listbox"
-      >
+  <div class="tags-field">
+    <label :for="inputId" class="tags-field__label">{{ label }}</label>
+    <wa-popup
+      :active="showDropdown"
+      placement="bottom-start"
+      :distance="POPUP_DISTANCE_PX"
+      sync="width"
+      flip
+      shift
+    >
+      <div slot="anchor" class="tags-input" @click="onContainerClick">
+        <wa-tag
+          v-for="tag in modelValue"
+          :key="tag"
+          size="s"
+          pill
+          with-remove
+          @mousedown.stop
+          @click.stop
+          @wa-remove="removeTag(tag)"
+        >{{ tag }}</wa-tag>
+        <input
+          :id="inputId"
+          ref="inputRef"
+          v-model="draft"
+          class="tags-input__field"
+          type="text"
+          placeholder="Add tag…"
+          :disabled="disabled"
+          @focus="onFocus"
+          @keydown="onKeydown"
+          @blur="onBlur"
+        />
+      </div>
+      <ul class="tags-input__dropdown" role="listbox">
         <li
           v-for="(suggestion, i) in filteredSuggestions"
           :key="suggestion"
@@ -38,24 +44,32 @@
           {{ suggestion }}
         </li>
       </ul>
-    </Teleport>
+    </wa-popup>
+    <span v-if="hint" class="tags-field__hint">{{ hint }}</span>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, nextTick } from 'vue'
+import { ref, computed, watch, useId } from 'vue'
 
-const props = defineProps<{ modelValue: string[]; suggestions?: string[]; disabled?: boolean }>()
+const props = defineProps<{
+  modelValue: string[]
+  label: string
+  hint?: string
+  suggestions?: string[]
+  disabled?: boolean
+}>()
 const emit = defineEmits<{ 'update:modelValue': [value: string[]] }>()
 
 const MAX_SUGGESTIONS = 8
+// Gap between the field and the suggestion list, matching wa-dropdown's default distance.
+const POPUP_DISTANCE_PX = 4
 
+const inputId = useId()
 const draft = ref('')
 const inputRef = ref<HTMLInputElement | null>(null)
-const containerRef = ref<HTMLElement | null>(null)
 const activeIndex = ref(-1)
 const inputFocused = ref(false)
-const dropdownStyle = ref({ top: '0px', left: '0px', width: '0px' })
 
 const filteredSuggestions = computed((): string[] => {
   if (!props.suggestions?.length) return []
@@ -70,26 +84,8 @@ const showDropdown = computed((): boolean => inputFocused.value && filteredSugge
 
 watch(draft, () => { activeIndex.value = -1 })
 
-watch(showDropdown, async (visible) => {
-  if (visible) {
-    await nextTick()
-    updateDropdownPosition()
-  }
-})
-
-function updateDropdownPosition(): void {
-  const rect = containerRef.value?.getBoundingClientRect()
-  if (!rect) return
-  dropdownStyle.value = {
-    top: `${rect.bottom + 4}px`,
-    left: `${rect.left}px`,
-    width: `${rect.width}px`,
-  }
-}
-
 function onFocus(): void {
   inputFocused.value = true
-  updateDropdownPosition()
 }
 
 function onBlur(): void {
@@ -149,99 +145,96 @@ function onKeydown(e: KeyboardEvent): void {
 </script>
 
 <style lang="scss" scoped>
+// Label and hint mirror wa-input's, so this field matches the other form controls.
+.tags-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wa-space-xs);
+}
+
+.tags-field__label {
+  font-size: var(--wa-font-size-m);
+  font-weight: var(--wa-form-control-label-font-weight);
+  line-height: var(--wa-form-control-label-line-height);
+  color: var(--wa-form-control-label-color);
+}
+
+.tags-field__hint {
+  font-size: var(--wa-font-size-smaller);
+  font-weight: var(--wa-form-control-hint-font-weight);
+  line-height: var(--wa-form-control-hint-line-height);
+  color: var(--wa-form-control-hint-color);
+}
+
+// Mirrors the outlined wa-input field, so the tag editor reads as one of the form controls.
 .tags-input {
-  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-3);
-  background-color: var(--color-surface-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  min-height: 38px;
+  gap: var(--wa-space-2xs);
+  min-height: var(--wa-form-control-height);
+  padding: var(--wa-space-2xs) var(--wa-form-control-padding-inline);
+  background-color: var(--wa-form-control-background-color);
+  border: var(--wa-form-control-border-width) var(--wa-form-control-border-style) var(--wa-form-control-border-color);
+  border-radius: var(--wa-form-control-border-radius);
+  outline: var(--wa-focus-ring-style) var(--wa-focus-ring-width) transparent;
+  outline-offset: var(--wa-focus-ring-offset);
   cursor: text;
-  transition: border-color var(--transition-fast);
+  transition: outline-color var(--wa-transition-fast) var(--wa-transition-easing);
 
   &:focus-within {
-    border-color: var(--color-primary);
+    outline-color: var(--wa-color-focus);
   }
-}
 
-.tags-input__chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: 1px var(--space-2);
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-full);
-  font-size: var(--font-size-xs);
-  color: var(--color-text);
-}
-
-.tags-input__remove {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  border: none;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-xs);
-  cursor: pointer;
-  padding: 0 2px;
-  line-height: 1;
-  border-radius: 2px;
-
-  &:hover {
-    color: var(--color-danger);
-    background-color: color-mix(in srgb, var(--color-danger) 12%, transparent);
+  &:has(:disabled) {
+    cursor: not-allowed;
+    opacity: 0.5;
   }
 }
 
 .tags-input__field {
   flex: 1;
-  min-width: 80px;
+  min-width: 0;
+  // Web Awesome native styles give a bare input the full control height; here the wrapper owns it.
+  height: auto;
   background: transparent;
   border: none;
   outline: none;
-  color: var(--color-text);
-  font-size: var(--font-size-sm);
+  color: var(--wa-form-control-value-color);
+  font: inherit;
+  font-size: var(--wa-font-size-m);
+  line-height: var(--wa-form-control-value-line-height);
 
   &::placeholder {
-    color: var(--color-text-muted);
-  }
-
-  &:disabled {
-    opacity: 0.5;
+    color: var(--wa-form-control-placeholder-color);
   }
 }
 
+// Shown through wa-popup, which renders in the top layer, so the list also sits above a modal wa-dialog.
 .tags-input__dropdown {
-  position: fixed;
-  z-index: var(--z-index-floating);
-  list-style: none;
-  margin: 0;
-  padding: var(--space-1) 0;
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-md);
-  overflow: hidden;
-  max-height: 240px;
+  // Fits the eight suggestions shown at most (MAX_SUGGESTIONS) without scrolling.
+  --tags-input-dropdown-max-height: 18rem;
+
+  max-height: var(--tags-input-dropdown-max-height);
   overflow-y: auto;
+  list-style: none;
+  padding: var(--wa-space-2xs);
+  background-color: var(--wa-color-surface-raised);
+  border: var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border);
+  border-radius: var(--wa-border-radius-m);
+  box-shadow: var(--wa-shadow-m);
 }
 
 .tags-input__suggestion {
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--font-size-sm);
-  color: var(--color-text);
+  padding: var(--wa-space-xs) var(--wa-space-s);
+  border-radius: var(--wa-border-radius-s);
+  font-size: var(--wa-font-size-s);
+  color: var(--wa-color-text-normal);
   cursor: pointer;
 
   &:hover,
   &--active {
-    background-color: var(--color-surface-2);
-    color: var(--color-primary);
+    background-color: var(--wa-color-neutral-fill-quiet);
   }
 }
 </style>

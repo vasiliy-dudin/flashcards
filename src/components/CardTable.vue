@@ -4,19 +4,13 @@
   </template>
   <template v-else>
     <div class="card-table__toolbar">
-      <div class="card-table__col-picker" ref="pickerEl">
-        <button class="card-table__col-btn has-dropdown-arrow" @click="togglePickerOpen()">Columns</button>
-        <div v-if="pickerOpen" class="card-table__col-panel">
-          <label v-for="colDef in ALL_COLUMN_DEFS" :key="colDef.id" class="card-table__col-option">
-            <input
-              type="checkbox"
-              :checked="settingsStore.settings.enabledTableColumns.includes(colDef.id)"
-              @change="toggleColumn(colDef.id)"
-            />
-            {{ colDef.label }}
-          </label>
-        </div>
-      </div>
+      <MultiSelectDropdown
+        label="Columns"
+        placement="bottom-end"
+        :options="COLUMN_OPTIONS"
+        :model-value="settingsStore.settings.enabledTableColumns"
+        @update:model-value="settingsStore.updateSettings({ enabledTableColumns: $event })"
+      />
     </div>
     <div class="card-table-wrap">
       <table class="card-table">
@@ -36,28 +30,29 @@
             :key="card.id"
             class="card-table__row"
             :class="{ 'is-selected': selectedIds.has(card.id) }"
+            @mousedown.shift.prevent
             @click="onRowClick(card, $event)"
           >
             <td class="card-table__td card-table__td--checkbox" @click.stop>
-              <input
-                type="checkbox"
+              <wa-checkbox
+                class="wa-visually-hidden-label"
                 :checked="selectedIds.has(card.id)"
                 @change="onCheckboxChange(card)"
-              />
+              >Select {{ card.word }}</wa-checkbox>
             </td>
             <template v-for="colDef in enabledColumnDefs" :key="colDef.id">
               <td v-if="colDef.id === 'transcription'" class="card-table__td card-table__td--audio">
-                <span v-if="isGenerating(card)" class="spinner card-table__spinner" role="status">
-                  <span class="sr-only">Generating AI data</span>
+                <span v-if="isGenerating(card)" class="card-table__spinner" role="status">
+                  <wa-spinner />
+                  <span class="wa-visually-hidden">Generating AI data</span>
                 </span>
                 <AppButton
                   v-else
-                  variant="ghost"
-                  size="icon"
+                  appearance="plain"
+                  size="s"
                   :disabled="!card.audioUrl"
-                  aria-label="Play pronunciation"
                   @click.stop="playAudio(card)"
-                >▶</AppButton>
+                ><wa-icon library="outline" name="play" label="Play pronunciation" /></AppButton>
               </td>
               <td
                 class="card-table__td"
@@ -76,7 +71,7 @@
               </td>
             </template>
             <td class="card-table__td card-table__td--actions" @click.stop>
-              <CardActionMenu :card="card" @edit="editingCard = card" />
+              <CardActionMenu :card="card" appearance="plain" @edit="editingCard = card" />
             </td>
           </tr>
         </tbody>
@@ -102,6 +97,8 @@ import { useSettingsStore } from '../stores/settings'
 import { useCardsStore } from '../stores/cards'
 import AppButton from './AppButton.vue'
 import CardActionMenu from './CardActionMenu.vue'
+import MultiSelectDropdown from './MultiSelectDropdown.vue'
+import type { MultiSelectOption } from './MultiSelectDropdown.vue'
 import CardEditModal from './CardEditModal.vue'
 
 interface ColumnDef {
@@ -136,44 +133,16 @@ function isGenerating(card: Card): boolean {
   return cardsStore.pendingGenerationIds.has(card.id)
 }
 
-const ALL_COLUMN_DEFS: ColumnDef[] = ALL_TABLE_COLUMNS.map(id => COLUMN_DEFS[id])
+const COLUMN_OPTIONS: MultiSelectOption<TableColumnId>[] = ALL_TABLE_COLUMNS.map(id => ({
+  value: id,
+  label: COLUMN_DEFS[id].label,
+}))
 
 const enabledColumnDefs = computed<ColumnDef[]>(() =>
   ALL_TABLE_COLUMNS
     .filter(id => settingsStore.settings.enabledTableColumns.includes(id))
     .map(id => COLUMN_DEFS[id])
 )
-
-const pickerOpen = ref(false)
-const pickerEl = ref<HTMLElement | null>(null)
-
-function onDocumentClick(e: MouseEvent): void {
-  if (pickerEl.value && !pickerEl.value.contains(e.target as Node)) {
-    pickerOpen.value = false
-  }
-}
-
-function openPicker(): void {
-  pickerOpen.value = true
-  setTimeout(() => {
-    document.addEventListener('click', onDocumentClick)
-  }, 0)
-}
-
-function closePicker(): void {
-  pickerOpen.value = false
-  document.removeEventListener('click', onDocumentClick)
-}
-
-function togglePickerOpen(): void {
-  pickerOpen.value ? closePicker() : openPicker()
-}
-
-function toggleColumn(id: TableColumnId): void {
-  const current = settingsStore.settings.enabledTableColumns
-  const next = current.includes(id) ? current.filter(c => c !== id) : [...current, id]
-  settingsStore.updateSettings({ enabledTableColumns: next })
-}
 
 const lastSelectedId = ref<string | null>(null)
 
@@ -238,86 +207,89 @@ function playAudio(card: Card): void {
 </script>
 
 <style lang="scss" scoped>
+// Same surface as the grid cards, so hover and selection tints stand out from the page background.
 .card-table-wrap {
   overflow-x: auto;
+  background-color: var(--wa-color-surface-default);
+  border: var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border);
+  border-radius: var(--wa-border-radius-m);
 }
 
 .card-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--font-size-sm);
+  font-size: var(--wa-font-size-s);
 }
 
 .card-table__th {
-  padding: var(--space-2) var(--space-4);
+  padding: var(--wa-space-xs) var(--wa-space-m);
   text-align: left;
-  font-weight: var(--font-weight-medium);
-  color: var(--color-text-muted);
-  border-bottom: 1px solid var(--color-border);
+  font-weight: var(--wa-font-weight-semibold);
+  color: var(--wa-color-text-quiet);
+  border-bottom: var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border);
   white-space: nowrap;
 }
 
 .card-table__row {
-  border-bottom: 1px solid var(--color-border);
-  transition: background-color var(--transition-fast);
+  transition: background-color var(--wa-transition-normal) var(--wa-transition-easing);
   cursor: pointer;
 
+  &:not(:last-child) {
+    border-bottom: var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border);
+  }
+
+  // A step darker than the quiet fill so the eye can follow a row across the wide table
   &:hover {
-    background-color: var(--color-surface-2);
+    background-color: var(--wa-color-neutral-fill-normal);
   }
 }
 
 .card-table__td {
-  padding: var(--space-3) var(--space-4);
-  color: var(--color-text-muted);
+  padding: var(--wa-space-s) var(--wa-space-m);
+  vertical-align: middle;
+  color: var(--wa-color-text-quiet);
 }
 
 .card-table__td--word {
-  font-weight: var(--font-weight-medium);
-  color: var(--color-text);
+  font-weight: var(--wa-font-weight-semibold);
+  color: var(--wa-color-text-normal);
 }
 
 .card-table__due {
   &.is-overdue {
-    color: var(--color-danger);
+    color: var(--wa-color-danger-on-quiet);
   }
 
   &.is-due {
-    color: var(--color-warning);
+    color: var(--wa-color-warning-on-quiet);
   }
 
   &.is-future {
-    color: var(--color-text-muted);
+    color: var(--wa-color-text-quiet);
   }
 
   &.is-inactive {
-    color: var(--color-text-muted);
+    color: var(--wa-color-text-quiet);
     font-style: italic;
   }
 }
 
 .card-table__th--checkbox,
 .card-table__td--checkbox {
-  width: 36px;
-  padding: 0 var(--space-2);
+  width: var(--wa-space-2xl);
+  padding: 0 var(--wa-space-xs);
   text-align: center;
-
-  input[type='checkbox'] {
-    width: 15px;
-    height: 15px;
-    cursor: pointer;
-    accent-color: var(--color-primary);
-  }
 }
 
-.card-table__row.is-selected {
-  background-color: color-mix(in srgb, var(--color-primary) 8%, transparent);
+.card-table__row.is-selected,
+.card-table__row.is-selected:hover {
+  background-color: var(--wa-color-brand-fill-quiet);
 }
 
 .card-table__th--audio,
 .card-table__td--audio {
-  width: 40px;
-  padding: 0 var(--space-2);
+  width: var(--wa-space-2xl);
+  padding: 0 var(--wa-space-xs);
   text-align: center;
 }
 
@@ -327,82 +299,20 @@ function playAudio(card: Card): void {
 
 .card-table__th--actions,
 .card-table__td--actions {
-  width: 40px;
-  padding: 0 var(--space-2);
+  width: var(--wa-space-2xl);
+  padding: 0 var(--wa-space-xs);
   text-align: center;
 }
 
 .card-table__empty {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
+  font-size: var(--wa-font-size-s);
+  color: var(--wa-color-text-quiet);
   font-style: italic;
 }
 
 .card-table__toolbar {
   display: flex;
   justify-content: flex-end;
-  padding-bottom: var(--space-3);
-}
-
-.card-table__col-picker {
-  position: relative;
-}
-
-.card-table__col-btn {
-  display: inline-flex;
-  align-items: center;
-  position: relative;
-  padding: var(--space-2) var(--space-5) var(--space-2) var(--space-3);
-  background: transparent;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-  cursor: pointer;
-  transition: border-color var(--transition-fast), color var(--transition-fast);
-
-
-  &:hover {
-    border-color: var(--color-primary);
-    color: var(--color-text);
-  }
-}
-
-.card-table__col-panel {
-  position: absolute;
-  top: calc(100% + var(--space-1));
-  right: 0;
-  z-index: var(--z-index-dropdown);
-  min-width: 160px;
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  padding: var(--space-2);
-  box-shadow: var(--shadow-md);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.card-table__col-option {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-2);
-  font-size: var(--font-size-sm);
-  color: var(--color-text);
-  cursor: pointer;
-  border-radius: var(--radius-sm);
-
-  &:hover {
-    background-color: var(--color-surface-2);
-  }
-}
-
-@media (max-width: #{$bp-mobile}) {
-  .card-table__td--checkbox input[type='checkbox'] {
-    width: 20px;
-    height: 20px;
-  }
+  padding-bottom: var(--wa-space-s);
 }
 </style>

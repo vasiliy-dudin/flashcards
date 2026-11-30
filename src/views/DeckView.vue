@@ -7,60 +7,52 @@
       <h2 class="deck-view__title">{{ deck?.name ?? 'Deck' }}</h2>
       <div class="deck-view__toolbar">
         <AppButton
-          variant="ghost"
+          size="s"
           :active="settingsStore.settings.showTranslation"
           title="Toggle translation"
           @click="settingsStore.updateSettings({ showTranslation: !settingsStore.settings.showTranslation })"
-        >T</AppButton>
+        ><wa-icon name="language" label="Show translation" /></AppButton>
         <SortSelect v-model="sortValue" />
         <ViewToggle :model-value="viewMode" @update:model-value="uiStore.setViewMode" />
         <AppButton
-          variant="primary"
+          variant="brand"
+          appearance="accent"
+          size="s"
           :disabled="!isOnline"
           :title="!isOnline ? 'Not available offline' : undefined"
           @click="showAddModal = true"
-        >+ Add card</AppButton>
+        ><wa-icon slot="start" name="plus" />Add card</AppButton>
       </div>
     </header>
 
     <div class="deck-view__filters">
       <SearchInput v-model="searchText" placeholder="Search cards…" />
       <AppButton
-        variant="ghost"
+        size="s"
         :active="showArchived"
         title="Show archived cards"
         @click="showArchived = !showArchived"
       >Archived</AppButton>
-      <div class="tag-filter" ref="tagFilterEl">
-        <button
-          class="tag-filter__toggle has-dropdown-arrow"
-          :class="{ 'has-selection': selectedTags.length > 0 }"
-          @click="toggleTagsPanel"
-        >
-          Tags{{ selectedTags.length > 0 ? ` (${selectedTags.length})` : '' }}
-        </button>
-        <div v-if="tagsOpen" class="tag-filter__panel">
-          <p v-if="availableTags.length === 0" class="tag-filter__empty">No tags in this deck</p>
-          <label v-for="item in availableTags" :key="item.tag" class="tag-filter__option">
-            <input type="checkbox" :value="item.tag" v-model="selectedTags" />
-            {{ item.tag }} ({{ item.count }})
-          </label>
-        </div>
-      </div>
+      <MultiSelectDropdown
+        v-model="selectedTags"
+        :label="tagFilterLabel"
+        :options="tagFilterOptions"
+        empty-text="No tags in this deck"
+      />
     </div>
 
     <p class="deck-view__count">{{ filteredCards.length }} card{{ filteredCards.length !== 1 ? 's' : '' }}</p>
 
     <div v-if="selectedIds.size > 0" class="deck-view__bulk-toolbar">
       <span class="deck-view__bulk-count">{{ selectedIds.size }} selected</span>
-      <AppButton variant="ghost" size="sm" :disabled="isBulkLoading" @click="bulkSendToReview">Send to review</AppButton>
-      <AppButton variant="ghost" size="sm" :disabled="isBulkLoading" @click="bulkRemoveFromReview">Remove from review</AppButton>
-      <AppButton variant="ghost" size="sm" :disabled="isBulkLoading" @click="bulkResetProgress">Reset progress</AppButton>
-      <AppButton variant="ghost" size="sm" :disabled="isBulkLoading" @click="bulkGenerateExamples">Generate AI data</AppButton>
-      <AppButton variant="ghost-danger" size="sm" :disabled="isBulkLoading" @click="bulkDelete">Delete</AppButton>
-      <AppButton variant="ghost" size="sm" @click="selectedIds = new Set()">Clear</AppButton>
+      <AppButton size="s" :disabled="isBulkLoading" @click="bulkSendToReview">Send to review</AppButton>
+      <AppButton size="s" :disabled="isBulkLoading" @click="bulkRemoveFromReview">Remove from review</AppButton>
+      <AppButton size="s" :disabled="isBulkLoading" @click="bulkResetProgress">Reset progress</AppButton>
+      <AppButton size="s" :disabled="isBulkLoading" @click="bulkGenerateExamples">Generate AI data</AppButton>
+      <AppButton variant="danger" size="s" :disabled="isBulkLoading" @click="bulkDelete">Delete</AppButton>
+      <AppButton size="s" @click="selectedIds = new Set()">Clear</AppButton>
     </div>
-    <p v-if="bulkGenerateError" class="deck-view__bulk-error">{{ bulkGenerateError }}</p>
+    <wa-callout v-if="bulkGenerateError" variant="danger" size="s">{{ bulkGenerateError }}</wa-callout>
 
     <CardGrid
       v-if="viewMode === 'grid'"
@@ -106,6 +98,8 @@ import ViewToggle from '../components/ViewToggle.vue'
 import SortSelect from '../components/SortSelect.vue'
 import SearchInput from '../components/SearchInput.vue'
 import AppButton from '../components/AppButton.vue'
+import MultiSelectDropdown from '../components/MultiSelectDropdown.vue'
+import type { MultiSelectOption } from '../components/MultiSelectDropdown.vue'
 import { useOnline } from '../composables/useOnline'
 
 const route = useRoute()
@@ -128,22 +122,25 @@ const deckCards = computed(() =>
   cardsStore.cards.filter(c => c.deckId === deckId.value)
 )
 
-const availableTags = computed<{ tag: string; count: number }[]>(() => {
+const tagFilterOptions = computed<MultiSelectOption<string>[]>(() => {
   const counts = new Map<string, number>()
   deckCards.value.forEach(c => c.tags.forEach(t => counts.set(t, (counts.get(t) ?? 0) + 1)))
-  return [...counts.entries()].map(([tag, count]) => ({ tag, count })).sort((a, b) => a.tag.localeCompare(b.tag))
+  return [...counts.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([tag, count]) => ({ value: tag, label: `${tag} (${count})` }))
 })
 
 const searchText = ref('')
 const selectedTags = ref<string[]>([])
-const tagsOpen = ref(false)
+const tagFilterLabel = computed<string>(() =>
+  selectedTags.value.length > 0 ? `Tags (${selectedTags.value.length})` : 'Tags'
+)
 const showArchived = ref(false)
 const showAddModal = ref(false)
 const selectedCard = ref<Card | null>(null)
 const selectedIds = ref<Set<string>>(new Set())
 const isBulkLoading = ref(false)
 const bulkGenerateError = ref('')
-const tagFilterEl = ref<HTMLElement | null>(null)
 
 async function bulkUpdate(patch: Partial<Card>): Promise<void> {
   if (isBulkLoading.value) return
@@ -257,36 +254,14 @@ const sortValue = ref<SortValue>('createdAt:desc')
 const sortedFilteredCards = computed(() => sortCards(filteredCards.value, sortValue.value))
 
 watch(filteredCards, () => { selectedIds.value = new Set() })
-
-function onTagsFilterDocumentClick(e: MouseEvent): void {
-  if (tagFilterEl.value && !tagFilterEl.value.contains(e.target as Node)) {
-    closeTagsPanel()
-  }
-}
-
-function openTagsPanel(): void {
-  tagsOpen.value = true
-  setTimeout(() => {
-    document.addEventListener('click', onTagsFilterDocumentClick)
-  }, 0)
-}
-
-function closeTagsPanel(): void {
-  tagsOpen.value = false
-  document.removeEventListener('click', onTagsFilterDocumentClick)
-}
-
-function toggleTagsPanel(): void {
-  tagsOpen.value ? closeTagsPanel() : openTagsPanel()
-}
 </script>
 
 <style lang="scss" scoped>
 .deck-view {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-6);
+  gap: var(--wa-space-m);
+  padding: var(--wa-space-xl);
   height: 100%;
   overflow-y: auto;
 }
@@ -295,131 +270,61 @@ function toggleTagsPanel(): void {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-4);
+  gap: var(--wa-space-m);
 }
 
 .deck-view__title {
-  font-size: var(--font-size-xl);
-  font-weight: var(--font-weight-bold);
+  font-size: var(--wa-font-size-xl);
+  font-weight: var(--wa-font-weight-bold);
 }
 
 .deck-view__toolbar {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--wa-space-s);
 }
 
 .deck-view__filters {
   display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-}
-
-.tag-filter {
-  position: relative;
-}
-
-.tag-filter__toggle {
-  display: inline-flex;
   align-items: center;
-  position: relative;
-  padding: var(--space-2) var(--space-5) var(--space-2) var(--space-3);
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-  cursor: pointer;
-  transition: border-color var(--transition-fast), color var(--transition-fast);
-
-
-  &:hover,
-  &.has-selection {
-    border-color: var(--color-primary);
-    color: var(--color-text);
-  }
-}
-
-.tag-filter__panel {
-  position: absolute;
-  top: calc(100% + var(--space-1));
-  left: 0;
-  z-index: var(--z-index-dropdown);
-  min-width: 200px;
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  padding: var(--space-2);
-  box-shadow: var(--shadow-md);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.tag-filter__option {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-2);
-  font-size: var(--font-size-sm);
-  color: var(--color-text);
-  cursor: pointer;
-  border-radius: var(--radius-sm);
-
-  &:hover {
-    background-color: var(--color-surface-2);
-  }
-}
-
-.tag-filter__empty {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
-  padding: var(--space-2);
+  gap: var(--wa-space-s);
 }
 
 .deck-view__count {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
+  font-size: var(--wa-font-size-s);
+  color: var(--wa-color-text-quiet);
 }
 
 .deck-view--not-found {
-  padding: var(--space-6);
+  padding: var(--wa-space-xl);
 }
 
 .deck-view__not-found {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
+  font-size: var(--wa-font-size-s);
+  color: var(--wa-color-text-quiet);
   font-style: italic;
 }
 
 .deck-view__bulk-count {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
-  margin-right: var(--space-2);
+  font-size: var(--wa-font-size-s);
+  color: var(--wa-color-text-quiet);
+  margin-right: var(--wa-space-xs);
 }
 
 .deck-view__bulk-toolbar {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--wa-space-xs);
   flex-wrap: wrap;
-  padding: var(--space-2) var(--space-3);
-  background-color: var(--color-surface-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-}
-
-.deck-view__bulk-error {
-  font-size: var(--font-size-sm);
-  color: var(--color-danger);
-  background-color: color-mix(in srgb, var(--color-danger) 10%, transparent);
-  border-radius: var(--radius-sm);
-  padding: var(--space-2) var(--space-3);
+  padding: var(--wa-space-xs) var(--wa-space-s);
+  background-color: var(--wa-color-neutral-fill-quiet);
+  border: var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border);
+  border-radius: var(--wa-border-radius-m);
 }
 
 @media (max-width: #{$bp-mobile}) {
   .deck-view {
-    padding: var(--space-4);
+    padding: var(--wa-space-m);
   }
 
   .deck-view__header {

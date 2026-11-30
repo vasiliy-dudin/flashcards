@@ -7,183 +7,145 @@
     </p>
 
     <section class="settings-section">
-      <h3 class="settings-section__title">Appearance</h3>
+      <h3 class="section-label settings-section__title">Appearance</h3>
 
       <div class="settings-field">
-        <span class="settings-field__label">Theme</span>
-        <div class="segmented-control">
-          <button
-            class="segmented-control__btn"
-            :class="{ 'is-active': settings.theme === 'dark' }"
-            @click="update('theme', 'dark')"
-          >Dark</button>
-          <button
-            class="segmented-control__btn"
-            :class="{ 'is-active': settings.theme === 'light' }"
-            @click="update('theme', 'light')"
-          >Light</button>
-        </div>
+        <p class="settings-toggle-field__name">Theme</p>
+        <wa-radio-group
+          class="wa-visually-hidden-label"
+          label="Theme"
+          orientation="horizontal"
+          size="m"
+          :value="settings.theme"
+          @change="onThemeChange"
+        >
+          <wa-radio appearance="button" value="dark">Dark</wa-radio>
+          <wa-radio appearance="button" value="light">Light</wa-radio>
+        </wa-radio-group>
       </div>
     </section>
 
     <section class="settings-section">
-      <h3 class="settings-section__title">Algorithm</h3>
+      <h3 class="section-label settings-section__title">Algorithm</h3>
 
-      <label class="settings-field settings-field--stacked">
-        <span class="settings-field__label">
-          Target retention rate
-          <span class="settings-field__hint">Probability of recall at each review (0.5–0.99). Higher = more frequent reviews.</span>
-        </span>
-        <input
-          class="settings-input settings-input--narrow"
-          type="number"
-          min="0.5"
-          max="0.99"
-          step="0.01"
-          :value="settings.fsrsTargetRetention"
-          @change="onFsrsRetentionChange(($event.target as HTMLInputElement).value)"
-        />
-      </label>
+      <AppInput
+        class="settings-item--number"
+        label="Target retention rate"
+        hint="Probability of recall at each review (0.5–0.99). Higher = more frequent reviews."
+        type="number"
+        min="0.5"
+        max="0.99"
+        step="0.01"
+        :model-value="String(settings.fsrsTargetRetention)"
+        @change="onFsrsRetentionChange"
+      />
 
-      <label class="settings-field settings-field--stacked">
-        <span class="settings-field__label">
-          Parameters
-          <span class="settings-field__hint">21 space-separated values. Changing these affects how intervals are calculated.</span>
-        </span>
-        <textarea
-          class="settings-input settings-input--textarea"
-          rows="3"
-          :value="settings.fsrsParameters.join(' ')"
-          @change="onFsrsParametersChange(($event.target as HTMLInputElement).value)"
+      <div class="settings-item">
+        <AppTextarea
+          label="Parameters"
+          hint="21 space-separated values. Changing these affects how intervals are calculated."
+          :rows="3"
+          :model-value="settings.fsrsParameters.join(' ')"
+          @change="onFsrsParametersChange"
         />
         <p v-if="fsrsParametersError" class="settings-sync-meta settings-sync-meta--error">{{ fsrsParametersError }}</p>
-      </label>
-
-      <div class="settings-row settings-row--inputs">
-        <label class="settings-field">
-          <span class="settings-field__label">
-            Max interval
-            <span class="settings-field__hint">Maximum days between reviews</span>
-          </span>
-          <div class="settings-input-suffix">
-            <input
-              class="settings-input settings-input--narrow"
-              type="number"
-              min="1"
-              max="3650"
-              step="1"
-              :value="settings.maxIntervalDays"
-              @change="onMaxIntervalChange(($event.target as HTMLInputElement).value)"
-            />
-            <span class="settings-input-suffix__label">days</span>
-          </div>
-        </label>
       </div>
 
-      <div class="settings-row settings-row--toggle">
-        <div class="settings-toggle-field">
-          <div>
-            <p class="settings-toggle-field__name">Apply fuzzing</p>
-            <p class="settings-toggle-field__desc">When enabled, this adds some random variation to due dates to prevent cards from sticking together.</p>
-          </div>
-          <label class="toggle">
-            <input
-              type="checkbox"
-              class="toggle__input"
-              :checked="settings.applyFuzzing"
-              @change="update('applyFuzzing', ($event.target as HTMLInputElement).checked)"
-            />
-            <span class="toggle__track" />
-          </label>
+      <AppInput
+        class="settings-item settings-item--number"
+        label="Max interval"
+        hint="Maximum days between reviews"
+        type="number"
+        min="1"
+        max="3650"
+        step="1"
+        :model-value="String(settings.maxIntervalDays)"
+        @change="onMaxIntervalChange"
+      >
+        <template #end>days</template>
+      </AppInput>
+
+      <div class="settings-toggle-field settings-item">
+        <div>
+          <p class="settings-toggle-field__name">Apply fuzzing</p>
+          <p class="settings-toggle-field__desc">When enabled, this adds some random variation to due dates to prevent cards from sticking together.</p>
         </div>
+        <wa-switch
+          class="wa-visually-hidden-label"
+          :checked="settings.applyFuzzing"
+          @change="onSwitchChange('applyFuzzing', $event)"
+        >Apply fuzzing</wa-switch>
       </div>
     </section>
 
     <section class="settings-section">
-      <h3 class="settings-section__title">Review</h3>
+      <h3 class="section-label settings-section__title">Review</h3>
 
       <div class="settings-toggle-field">
         <div>
           <p class="settings-toggle-field__name">Retire cards</p>
           <p class="settings-toggle-field__desc">When this is enabled, a card that is remembered at or above the max interval will no longer be scheduled for review.</p>
         </div>
-        <label class="toggle">
-          <input
-            type="checkbox"
-            class="toggle__input"
-            :checked="settings.retireCards"
-            @change="update('retireCards', ($event.target as HTMLInputElement).checked)"
-          />
-          <span class="toggle__track" />
-        </label>
+        <wa-switch
+          class="wa-visually-hidden-label"
+          :checked="settings.retireCards"
+          @change="onSwitchChange('retireCards', $event)"
+        >Retire cards</wa-switch>
       </div>
 
-      <div class="settings-toggle-field">
+      <div class="settings-toggle-field settings-item">
         <div>
           <p class="settings-toggle-field__name">Review cards in reverse</p>
           <p class="settings-toggle-field__desc">When this setting is on, cards will be reviewed from definition to word instead of word to definition.</p>
         </div>
-        <label class="toggle">
-          <input
-            type="checkbox"
-            class="toggle__input"
-            :checked="settings.reviewInReverse"
-            @change="update('reviewInReverse', ($event.target as HTMLInputElement).checked)"
-          />
-          <span class="toggle__track" />
-        </label>
+        <wa-switch
+          class="wa-visually-hidden-label"
+          :checked="settings.reviewInReverse"
+          @change="onSwitchChange('reviewInReverse', $event)"
+        >Review cards in reverse</wa-switch>
       </div>
 
-      <label class="settings-field settings-field--stacked">
-        <span class="settings-field__label">
-          Limit new cards per day
-          <span class="settings-field__hint">Leave empty to review all due cards. Only applies to cards with interval = 1.</span>
-        </span>
-        <input
-          class="settings-input"
-          type="number"
-          min="1"
-          step="1"
-          placeholder="Unlimited"
-          :value="settings.limitNewCardsPerDay ?? ''"
-          @change="onLimitChange(($event.target as HTMLInputElement).value)"
-        />
-      </label>
+      <AppInput
+        class="settings-item settings-item--number"
+        label="Limit new cards per day"
+        hint="Leave empty to review all due cards. Only applies to cards with interval = 1."
+        type="number"
+        min="1"
+        step="1"
+        placeholder="Unlimited"
+        :model-value="settings.limitNewCardsPerDay === null ? '' : String(settings.limitNewCardsPerDay)"
+        @change="onLimitChange"
+      />
     </section>
 
     <section class="settings-section">
-      <h3 class="settings-section__title">AI generation</h3>
+      <h3 class="section-label settings-section__title">AI generation</h3>
 
-      <label class="settings-field settings-field--stacked">
-        <span class="settings-field__label">
-          Custom prompt
-          <span class="settings-field__hint">Additional instructions appended to the AI prompt when generating card content. Leave blank to use the default.</span>
-        </span>
-        <textarea
-          class="settings-input settings-input--textarea"
-          rows="5"
-          placeholder="e.g. Focus on formal British English usage. Avoid slang."
-          :value="settings.aiPrompt"
-          @change="update('aiPrompt', ($event.target as HTMLTextAreaElement).value)"
-        />
-      </label>
+      <AppTextarea
+        label="Custom prompt"
+        hint="Additional instructions appended to the AI prompt when generating card content. Leave blank to use the default."
+        :rows="5"
+        placeholder="e.g. Focus on formal British English usage. Avoid slang."
+        :model-value="settings.aiPrompt"
+        @change="update('aiPrompt', $event)"
+      />
     </section>
 
     <section class="settings-section">
-      <h3 class="settings-section__title">Data</h3>
+      <h3 class="section-label settings-section__title">Data</h3>
 
       <div class="settings-field">
         <div>
           <p class="settings-toggle-field__name">Export backup</p>
           <p class="settings-toggle-field__desc">Download a ZIP file containing all cards, decks, audio files, and settings.</p>
         </div>
-        <AppButton variant="ghost" class="settings__import-btn" :disabled="backupInProgress" @click="handleExportBackup">
+        <AppButton class="settings__import-btn" :disabled="backupInProgress" @click="handleExportBackup">
           {{ backupInProgress ? 'Exporting…' : 'Export…' }}
         </AppButton>
       </div>
       <p v-if="backupError" class="settings-sync-meta settings-sync-meta--error">{{ backupError }}</p>
 
-      <div class="settings-field">
+      <div class="settings-field settings-item">
         <div>
           <p class="settings-toggle-field__name">Restore from backup</p>
           <p class="settings-toggle-field__desc">Replace all data with the contents of a previously exported backup ZIP. This cannot be undone.</p>
@@ -195,7 +157,7 @@
           class="settings-file-input"
           @change="handleRestoreFileSelected"
         />
-        <AppButton variant="ghost" class="settings__import-btn" :disabled="restoreInProgress" @click="restoreFileInput?.click()">
+        <AppButton class="settings__import-btn" :disabled="restoreInProgress" @click="restoreFileInput?.click()">
           {{ restoreInProgress ? 'Restoring…' : 'Restore…' }}
         </AppButton>
       </div>
@@ -203,7 +165,7 @@
     </section>
 
     <section class="settings-section">
-      <h3 class="settings-section__title">Offline</h3>
+      <h3 class="section-label settings-section__title">Offline</h3>
 
       <div class="settings-field">
         <div>
@@ -211,7 +173,6 @@
           <p class="settings-toggle-field__desc">Saves all cards, decks, and audio to your device so the app works without an internet connection.</p>
         </div>
         <AppButton
-          variant="ghost"
           class="settings__import-btn"
           :disabled="syncInProgress || !isOnline"
           @click="startSync"
@@ -235,6 +196,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
+import WaRadioGroup from '@awesome.me/webawesome/dist/components/radio-group/radio-group.js'
+import WaSwitch from '@awesome.me/webawesome/dist/components/switch/switch.js'
 import { useSettingsStore } from '../stores/settings'
 import { useCardsStore } from '../stores/cards'
 import { useDecksStore } from '../stores/decks'
@@ -243,9 +206,11 @@ import { fetchAllCards } from '../api/cards'
 import { fetchAllDecks } from '../api/decks'
 import { fetchAllTags } from '../api/tags'
 import type { SettingsConfig } from '../types'
-import { DEFAULT_SETTINGS } from '../types'
+import { DEFAULT_SETTINGS, THEMES } from '../types'
 import { downloadBackup, restoreFromBackup } from '../api/backup'
 import AppButton from '../components/AppButton.vue'
+import AppInput from '../components/AppInput.vue'
+import AppTextarea from '../components/AppTextarea.vue'
 import { useOnline } from '../composables/useOnline'
 import { downloadAll, LAST_SYNCED_KEY } from '../lib/sync'
 import { loadPendingReviews } from '../lib/offline-store'
@@ -354,6 +319,21 @@ function update<K extends keyof SettingsConfig>(key: K, value: SettingsConfig[K]
   settingsStore.updateSettings({ [key]: value } as Pick<SettingsConfig, K>)
 }
 
+type SwitchSettingKey = 'applyFuzzing' | 'retireCards' | 'reviewInReverse'
+
+function onSwitchChange(key: SwitchSettingKey, event: Event): void {
+  const control = event.currentTarget
+  if (control instanceof WaSwitch) update(key, control.checked)
+}
+
+/** Saves the picked theme, ignoring values that are not a known theme. */
+function onThemeChange(event: Event): void {
+  const group = event.currentTarget
+  if (!(group instanceof WaRadioGroup)) return
+  const theme = THEMES.find(t => t === group.value)
+  if (theme !== undefined) update('theme', theme)
+}
+
 function onLimitChange(raw: string): void {
   const parsed = parseInt(raw, 10)
   update('limitNewCardsPerDay', isNaN(parsed) || raw.trim() === '' ? null : Math.max(1, parsed))
@@ -385,134 +365,74 @@ function onFsrsParametersChange(raw: string): void {
 
 <style lang="scss" scoped>
 .settings-view {
-  padding: var(--space-6);
-  max-width: 640px;
+  // Wide enough for four-digit values plus the field's own padding and suffix.
+  --settings-number-input-width: 12rem;
+
+  padding: var(--wa-space-xl);
+  max-width: var(--content-max-width);
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--wa-space-xl);
 }
 
 .settings-view__title {
-  font-size: var(--font-size-xl);
-  font-weight: var(--font-weight-bold);
+  font-size: var(--wa-font-size-xl);
+  font-weight: var(--wa-font-weight-bold);
 }
 
 .settings-section {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  padding: var(--space-5);
+  gap: var(--wa-space-m);
+  border: var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border);
+  border-radius: var(--wa-border-radius-l);
+  padding: var(--wa-space-l);
 }
 
 .settings-section__title {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-bold);
-  color: var(--color-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin-bottom: var(--space-1);
-}
-
-.settings-row--inputs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-5);
-}
-
-.settings-row--toggle {
-  border-top: 1px solid var(--color-border);
-  padding-top: var(--space-4);
+  margin-bottom: var(--wa-space-2xs);
 }
 
 .settings-field {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--wa-space-m);
   justify-content: space-between;
-
-  &--stacked {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-2);
-    border-top: 1px solid var(--color-border);
-    padding-top: var(--space-4);
-  }
 }
 
-.settings-field__label {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
+// Separates an item from the one above it inside a section.
+.settings-item {
+  border-top: var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border);
+  padding-top: var(--wa-space-m);
 }
 
-.settings-field__hint {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-normal);
-  color: var(--color-text-muted);
-  max-width: 340px;
-}
-
-.settings-input {
-  padding: var(--space-2) var(--space-3);
-  background-color: var(--color-surface-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  color: var(--color-text);
-  font-size: var(--font-size-base);
-  outline: none;
-  width: 100%;
-  transition: border-color var(--transition-fast);
-
-  &:focus { border-color: var(--color-primary); }
-
-  &--narrow { width: 80px; }
-
-  &--textarea {
-    resize: vertical;
-    font-family: inherit;
-    line-height: var(--line-height-base);
-    width: 100%;
-  }
-}
-
-.settings-input-suffix {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.settings-input-suffix__label {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
-  white-space: nowrap;
+.settings-item--number::part(input-wrapper) {
+  max-inline-size: var(--settings-number-input-width);
 }
 
 .settings-toggle-field {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-5);
-  border-top: 1px solid var(--color-border);
-  padding-top: var(--space-4);
-
-  &:first-child { border-top: none; padding-top: 0; }
+  gap: var(--wa-space-l);
 }
 
+// Label and description match wa-input's label and hint, so switch rows read like the fields.
 .settings-toggle-field__name {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-  margin-bottom: var(--space-1);
+  font-size: var(--wa-font-size-m);
+  font-weight: var(--wa-form-control-label-font-weight);
+  line-height: var(--wa-form-control-label-line-height);
+  color: var(--wa-form-control-label-color);
+  margin-bottom: var(--wa-space-xs);
 }
 
 .settings-toggle-field__desc {
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-  line-height: var(--line-height-base);
-  max-width: 460px;
+  font-size: var(--wa-font-size-smaller);
+  font-weight: var(--wa-form-control-hint-font-weight);
+  line-height: var(--wa-form-control-hint-line-height);
+  color: var(--wa-form-control-hint-color);
+  // Keeps descriptions at a readable line length next to their control.
+  max-width: 60ch;
 }
 
 .settings__import-btn {
@@ -529,89 +449,15 @@ function onFsrsParametersChange(raw: string): void {
 }
 
 .settings-sync-meta {
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
+  font-size: var(--wa-font-size-2xs);
+  color: var(--wa-color-text-quiet);
 
   &--pending {
-    color: var(--color-warning, var(--color-text-muted));
+    color: var(--wa-color-warning-on-quiet);
   }
 
   &--error {
-    color: var(--color-danger);
-  }
-}
-
-// Segmented control
-.segmented-control {
-  display: flex;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-}
-
-.segmented-control__btn {
-  padding: var(--space-2) var(--space-4);
-  background: transparent;
-  border: none;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-  cursor: pointer;
-  transition: background-color var(--transition-fast), color var(--transition-fast);
-
-  &:hover {
-    background-color: var(--color-surface-2);
-    color: var(--color-text);
-  }
-
-  &.is-active {
-    background-color: var(--color-surface-2);
-    color: var(--color-primary);
-  }
-}
-
-
-// Toggle switch
-.toggle {
-  position: relative;
-  flex-shrink: 0;
-  cursor: pointer;
-}
-
-.toggle__input {
-  position: absolute;
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-
-.toggle__track {
-  display: block;
-  width: 40px;
-  height: 22px;
-  border-radius: var(--radius-full);
-  background-color: var(--color-border);
-  transition: background-color var(--transition-fast);
-  position: relative;
-
-  &::after {
-    content: '';
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 16px;
-    height: 16px;
-    border-radius: var(--radius-full);
-    background-color: var(--color-text);
-    transition: transform var(--transition-fast);
-  }
-}
-
-.toggle__input:checked + .toggle__track {
-  background-color: var(--color-primary);
-
-  &::after {
-    transform: translateX(18px);
+    color: var(--wa-color-danger-on-quiet);
   }
 }
 </style>

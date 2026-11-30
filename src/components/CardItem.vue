@@ -6,32 +6,33 @@
   >
     <header class="card-item__header">
       <span class="card-item__word">{{ card.word }}</span>
-      <span class="card-item__badge" :class="`card-item__badge--${dueBadge.variant}`">
-        {{ dueBadge.label }}
-      </span>
+      <wa-badge
+        class="card-item__badge"
+        :variant="DUE_BADGE_STYLE[dueBadge.variant].variant"
+        :appearance="DUE_BADGE_STYLE[dueBadge.variant].appearance"
+        pill
+      >{{ dueBadge.label }}</wa-badge>
     </header>
 
     <p v-if="settingsStore.settings.showTranslation" class="card-item__definition">{{ card.definition }}</p>
 
     <footer class="card-item__footer">
       <div class="card-item__tags">
-        <span v-for="tag in card.tags" :key="tag" class="card-item__tag">
-          {{ leafSegment(tag) }}
-        </span>
+        <wa-tag v-for="tag in card.tags" :key="tag" size="s" pill>{{ leafSegment(tag) }}</wa-tag>
       </div>
       <div class="card-item__footer-actions" @click.stop>
-        <span v-if="isGenerating" class="spinner card-item__spinner" role="status">
-          <span class="sr-only">Generating AI data</span>
+        <span v-if="isGenerating" class="card-item__spinner" role="status">
+          <wa-spinner />
+          <span class="wa-visually-hidden">Generating AI data</span>
         </span>
         <AppButton
           v-else
-          variant="ghost"
-          size="icon"
+          appearance="plain"
+          size="s"
           :disabled="!card.audioUrl"
-          aria-label="Play pronunciation"
           @click="playAudio"
-        >▶</AppButton>
-        <CardActionMenu :card="card" @edit="showEditModal = true" />
+        ><wa-icon library="outline" name="play" label="Play pronunciation" /></AppButton>
+        <CardActionMenu :card="card" appearance="plain" @edit="showEditModal = true" />
       </div>
     </footer>
   </article>
@@ -73,6 +74,14 @@ function leafSegment(tagPath: string): string {
   return tagPath.split('/').at(-1) ?? tagPath
 }
 
+const DUE_BADGE_STYLE: Record<DueBadge['variant'], { variant: 'danger' | 'warning' | 'neutral'; appearance: 'filled' | 'outlined' }> = {
+  overdue: { variant: 'danger', appearance: 'filled' },
+  due: { variant: 'warning', appearance: 'filled' },
+  future: { variant: 'neutral', appearance: 'filled' },
+  // Outlined instead of filled so it reads as "no schedule" rather than another due date
+  inactive: { variant: 'neutral', appearance: 'outlined' },
+}
+
 const dueBadge = computed<DueBadge>(() => {
   if (!isCardInReview(card)) return { label: NOT_IN_REVIEW_LABEL, variant: 'inactive' }
   const status = getCardDueStatus(card.dueDate)
@@ -91,19 +100,19 @@ function playAudio(): void {
 
 <style lang="scss" scoped>
 .card-item {
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  padding: var(--space-4);
+  background-color: var(--wa-color-surface-default);
+  border: var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border);
+  border-radius: var(--wa-border-radius-m);
+  padding: var(--wa-space-m);
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--wa-space-s);
   height: 100%;
-  transition: border-color var(--transition-fast);
+  transition: border-color var(--wa-transition-normal) var(--wa-transition-easing);
   cursor: pointer;
 
   &:hover {
-    border-color: var(--color-primary);
+    border-color: var(--wa-color-brand-fill-loud);
   }
 }
 
@@ -111,13 +120,13 @@ function playAudio(): void {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-2);
+  gap: var(--wa-space-xs);
 }
 
 .card-item__word {
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-bold);
-  color: var(--color-text);
+  font-size: var(--wa-font-size-l);
+  font-weight: var(--wa-font-weight-bold);
+  color: var(--wa-color-text-normal);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -125,41 +134,16 @@ function playAudio(): void {
 
 .card-item__badge {
   flex-shrink: 0;
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
-  padding: 2px var(--space-2);
-  border-radius: var(--radius-full);
-
-  &--overdue {
-    background-color: color-mix(in srgb, var(--color-danger) 15%, transparent);
-    color: var(--color-danger);
-  }
-
-  &--due {
-    background-color: color-mix(in srgb, var(--color-warning) 15%, transparent);
-    color: var(--color-warning);
-  }
-
-  &--future {
-    background-color: var(--color-surface-2);
-    color: var(--color-text-muted);
-  }
-
-  // Outlined instead of filled so it reads as "no schedule" rather than another due date
-  &--inactive {
-    border: 1px dashed var(--color-border);
-    color: var(--color-text-muted);
-  }
 }
 
 .card-item--not-in-review .card-item__word {
-  color: var(--color-text-muted);
+  color: var(--wa-color-text-quiet);
 }
 
 .card-item__definition {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
-  line-height: var(--line-height-base);
+  font-size: var(--wa-font-size-s);
+  color: var(--wa-color-text-quiet);
+  line-height: var(--wa-line-height-normal);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   line-clamp: 2;
@@ -171,35 +155,30 @@ function playAudio(): void {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
+  gap: var(--wa-space-xs);
   margin-top: auto;
 }
 
 .card-item__tags {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1);
+  gap: var(--wa-space-2xs);
   overflow: hidden;
-}
-
-.card-item__tag {
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-  background-color: var(--color-surface-2);
-  padding: 1px var(--space-2);
-  border-radius: var(--radius-full);
 }
 
 .card-item__footer-actions {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--wa-space-2xs);
   flex-shrink: 0;
 }
 
 .card-item__spinner {
-  width: 28px;
-  height: 28px;
+  // Same footprint as the small play button it replaces, so the footer does not shift.
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--wa-form-control-height);
   flex-shrink: 0;
 }
 </style>

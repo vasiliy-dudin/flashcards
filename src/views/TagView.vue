@@ -4,26 +4,28 @@
       <h2 class="tag-view__title">{{ tagName }}</h2>
       <div class="tag-view__toolbar">
         <AppButton
-          variant="ghost"
+          size="s"
           :active="settingsStore.settings.showTranslation"
           title="Toggle translation"
           @click="settingsStore.updateSettings({ showTranslation: !settingsStore.settings.showTranslation })"
-        >T</AppButton>
+        ><wa-icon name="language" label="Show translation" /></AppButton>
         <SortSelect v-model="sortValue" />
         <ViewToggle :model-value="viewMode" @update:model-value="uiStore.setViewMode" />
         <AppButton
-          variant="primary"
+          variant="brand"
+          appearance="accent"
+          size="s"
           :disabled="!isOnline"
           :title="!isOnline ? 'Not available offline' : undefined"
           @click="showAddModal = true"
-        >+ Add card</AppButton>
+        ><wa-icon slot="start" name="plus" />Add card</AppButton>
       </div>
     </header>
 
     <div class="tag-view__filters">
       <SearchInput v-model="searchText" placeholder="Search cards…" />
       <AppButton
-        variant="ghost"
+        size="s"
         :active="showArchived"
         title="Show archived cards"
         @click="showArchived = !showArchived"
@@ -36,14 +38,14 @@
 
     <div v-if="selectedIds.size > 0" class="tag-view__bulk-toolbar">
       <span class="tag-view__bulk-count">{{ selectedIds.size }} selected</span>
-      <AppButton variant="ghost" size="sm" :disabled="isBulkLoading" @click="bulkSendToReview">Send to review</AppButton>
-      <AppButton variant="ghost" size="sm" :disabled="isBulkLoading" @click="bulkRemoveFromReview">Remove from review</AppButton>
-      <AppButton variant="ghost" size="sm" :disabled="isBulkLoading" @click="bulkResetProgress">Reset progress</AppButton>
-      <AppButton variant="ghost" size="sm" :disabled="isBulkLoading" @click="bulkGenerateExamples">Generate AI data</AppButton>
-      <AppButton variant="ghost-danger" size="sm" :disabled="isBulkLoading" @click="bulkDelete">Delete</AppButton>
-      <AppButton variant="ghost" size="sm" @click="selectedIds = new Set()">Clear</AppButton>
+      <AppButton size="s" :disabled="isBulkLoading" @click="bulkSendToReview">Send to review</AppButton>
+      <AppButton size="s" :disabled="isBulkLoading" @click="bulkRemoveFromReview">Remove from review</AppButton>
+      <AppButton size="s" :disabled="isBulkLoading" @click="bulkResetProgress">Reset progress</AppButton>
+      <AppButton size="s" :disabled="isBulkLoading" @click="bulkGenerateExamples">Generate AI data</AppButton>
+      <AppButton variant="danger" size="s" :disabled="isBulkLoading" @click="bulkDelete">Delete</AppButton>
+      <AppButton size="s" @click="selectedIds = new Set()">Clear</AppButton>
     </div>
-    <p v-if="bulkGenerateError" class="tag-view__bulk-error">{{ bulkGenerateError }}</p>
+    <wa-callout v-if="bulkGenerateError" variant="danger" size="s">{{ bulkGenerateError }}</wa-callout>
 
     <CardGrid v-if="viewMode === 'grid'" :cards="sortedFilteredCards" v-model:selectedIds="selectedIds" @open="selectedCard = $event" />
     <CardTable v-else :cards="sortedFilteredCards" v-model:selectedIds="selectedIds" @open="selectedCard = $event" />
@@ -208,8 +210,8 @@ const sortedFilteredCards = computed(() => sortCards(filteredCards.value, sortVa
 .tag-view {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-6);
+  gap: var(--wa-space-m);
+  padding: var(--wa-space-xl);
   height: 100%;
   overflow-y: auto;
 }
@@ -218,57 +220,51 @@ const sortedFilteredCards = computed(() => sortCards(filteredCards.value, sortVa
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-4);
+  gap: var(--wa-space-m);
 }
 
 .tag-view__title {
-  font-size: var(--font-size-xl);
-  font-weight: var(--font-weight-bold);
+  font-size: var(--wa-font-size-xl);
+  font-weight: var(--wa-font-weight-bold);
 }
 
 .tag-view__toolbar {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--wa-space-s);
 }
 
 .tag-view__filters {
   display: flex;
+  align-items: center;
+  gap: var(--wa-space-s);
 }
 
 .tag-view__count {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
+  font-size: var(--wa-font-size-s);
+  color: var(--wa-color-text-quiet);
 }
 
 .tag-view__bulk-count {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
-  margin-right: var(--space-2);
+  font-size: var(--wa-font-size-s);
+  color: var(--wa-color-text-quiet);
+  margin-right: var(--wa-space-xs);
 }
 
 .tag-view__bulk-toolbar {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--wa-space-xs);
   flex-wrap: wrap;
-  padding: var(--space-2) var(--space-3);
-  background-color: var(--color-surface-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-}
-
-.tag-view__bulk-error {
-  font-size: var(--font-size-sm);
-  color: var(--color-danger);
-  background-color: color-mix(in srgb, var(--color-danger) 10%, transparent);
-  border-radius: var(--radius-sm);
-  padding: var(--space-2) var(--space-3);
+  padding: var(--wa-space-xs) var(--wa-space-s);
+  background-color: var(--wa-color-neutral-fill-quiet);
+  border: var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border);
+  border-radius: var(--wa-border-radius-m);
 }
 
 @media (max-width: #{$bp-mobile}) {
   .tag-view {
-    padding: var(--space-4);
+    padding: var(--wa-space-m);
   }
 
   .tag-view__header {

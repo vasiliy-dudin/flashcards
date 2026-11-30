@@ -4,18 +4,17 @@
       <h1 class="login__title">Flashcards</h1>
 
       <form class="login__form" @submit.prevent="handleSubmit">
-        <label class="login__label" for="password">Password</label>
-        <input
-          id="password"
+        <AppInput
           v-model="password"
-          class="login__input"
+          label="Password"
           type="password"
           autocomplete="current-password"
+          password-toggle
           autofocus
           :disabled="isLoading"
         />
-        <p v-if="error" class="login__error">{{ error }}</p>
-        <AppButton variant="primary" type="submit" :disabled="isLoading || !password" class="login__submit">
+        <wa-callout v-if="error" variant="danger" size="s">{{ error }}</wa-callout>
+        <AppButton variant="brand" appearance="accent" type="submit" :disabled="isLoading || !password" class="login__submit">
           {{ isLoading ? 'Signing in…' : 'Sign in' }}
         </AppButton>
       </form>
@@ -29,6 +28,7 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { loadAllData } from '../loadAllData'
 import AppButton from '../components/AppButton.vue'
+import AppInput from '../components/AppInput.vue'
 
 const authStore = useAuthStore()
 const router = useRouter()
@@ -59,61 +59,34 @@ async function handleSubmit(): Promise<void> {
   justify-content: center;
   width: 100%;
   height: 100%;
-  padding: var(--space-4);
-  background-color: var(--color-bg);
+  padding: var(--wa-space-m);
+  background-color: var(--wa-color-surface-lowered);
 }
 
 .login__card {
   width: 100%;
-  max-width: 360px;
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  padding: var(--space-6);
+  // Narrow enough to read as a sign-in card, wide enough for the password field.
+  max-width: 22.5rem;
+  background-color: var(--wa-color-surface-default);
+  border: var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border);
+  border-radius: var(--wa-border-radius-l);
+  padding: var(--wa-space-xl);
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
-  box-shadow: var(--shadow-md);
+  gap: var(--wa-space-l);
+  box-shadow: var(--wa-shadow-m);
 }
 
 .login__title {
-  font-size: var(--font-size-xl);
-  font-weight: var(--font-weight-bold);
+  font-size: var(--wa-font-size-xl);
+  font-weight: var(--wa-font-weight-bold);
   text-align: center;
 }
 
 .login__form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-}
-
-.login__label {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
-}
-
-.login__input {
-  width: 100%;
-  padding: var(--space-2) var(--space-3);
-  background-color: var(--color-surface-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  color: var(--color-text);
-  font-size: var(--font-size-base);
-  box-sizing: border-box;
-
-  &:focus {
-    outline: none;
-    border-color: var(--color-primary);
-  }
-
-  &:disabled { opacity: 0.5; }
-}
-
-.login__error {
-  font-size: var(--font-size-sm);
-  color: var(--color-danger);
+  gap: var(--wa-space-s);
 }
 
 .login__submit {

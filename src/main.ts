@@ -1,3 +1,4 @@
+import './web-awesome'
 import './styles/tokens.scss'
 import './styles/layout.scss'
 import { createApp } from 'vue'

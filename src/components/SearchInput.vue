@@ -1,33 +1,21 @@
 <template>
-  <input
-    class="search-input"
+  <AppInput
+    class="wa-visually-hidden-label"
+    label="Search"
     type="search"
+    size="s"
+    with-clear
     :placeholder="placeholder"
-    :value="modelValue"
-    @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
+    :model-value="modelValue"
+    @update:model-value="emit('update:modelValue', $event)"
   />
 </template>
 
 <script setup lang="ts">
+import AppInput from './AppInput.vue'
+
 withDefaults(defineProps<{ modelValue: string; placeholder?: string }>(), {
   placeholder: 'Search…',
 })
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 </script>
-
-<style lang="scss" scoped>
-.search-input {
-  padding: var(--space-2) var(--space-3);
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  color: var(--color-text);
-  font-size: var(--font-size-sm);
-  outline: none;
-  transition: border-color var(--transition-fast);
-
-  &:focus {
-    border-color: var(--color-primary);
-  }
-}
-</style>

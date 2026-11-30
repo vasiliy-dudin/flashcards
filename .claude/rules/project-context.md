@@ -78,6 +78,8 @@ Audio files are stored on the server filesystem (or object storage).
 | Concern          | Choice                                             |
 |------------------|----------------------------------------------------|
 | Frontend         | Vue 3 (Composition API, SFCs)                      |
+| UI kit           | Web Awesome 3 (`@awesome.me/webawesome`), Default theme |
+| Icons            | Font Awesome Free (solid) in `public/icons`; Lucide line icons in `public/icons/outline` (sidebar) |
 | Build / Dev      | Vite                                               |
 | Tests            | Vitest (integrated with Vite config)               |
 | Package manager  | pnpm — mandatory                                   |
@@ -111,12 +113,14 @@ show a clear message, do not crash, do not silently skip audio.
 ## Project Structure
 
     src/                          # Frontend (Vue 3)
-      components/                 # Reusable UI: Button, Modal, Sidebar,
-      │                           #   CardGrid, CardTable, DeckItem, TagItem…
+      components/                 # Reusable UI: App* wrappers over Web Awesome
+      │                           #   (AppButton, AppInput, AppTextarea, AppSelect, AppDialog,
+      │                           #   MultiSelectDropdown), CardGrid, CardTable, DeckItem…
       views/                      # Route-level: Inbox, Deck, Tag, Settings
       stores/                     # Pinia stores (cards, decks, tags, ui) — client cache
       api/                        # Thin fetch wrappers → backend endpoints
-      styles/
+      styles/                     # tokens.scss (app-only tokens), layout.scss
+      web-awesome.ts              # Theme CSS, registered wa-* components, local icon library
       main.ts
       App.vue
 
@@ -267,6 +271,24 @@ supported in the data model. Combobox UI is planned for a future release.
 
 Planned for a future release. Design the card data model with portability in mind
 (clean JSON schema) from the start. Do not implement now.
+
+***
+
+## UI Conventions (Web Awesome)
+
+- Build UI from Web Awesome components; use the `App*` wrappers where one exists
+  (they give typed `v-model`/`change` — `v-model` directly on `wa-*` is unreliable in Vue).
+- Register every new `wa-*` component in `src/web-awesome.ts` (explicit imports, no autoloader).
+- Style only with `--wa-*` tokens (color, space, font, radius, shadow, border, transition).
+  No px, hex or `color-mix` in components; app-only values live named in `styles/tokens.scss`.
+- Sizes by context: `s` in toolbars, filters, tables and card previews; `m` in dialogs, forms,
+  settings, login and review. On phones all controls get a 44px minimum (`styles/layout.scss`).
+- Icons: `<wa-icon name="…">` from `public/icons` (Font Awesome Free solid, downloaded once —
+  the default library would load from a CDN and break offline). Sidebar navigation uses line icons:
+  `<wa-icon library="outline" name="…">` from `public/icons/outline` (Lucide). Icon-only buttons need `label`.
+- Dialogs go through `AppDialog`. `wa-hide`/`wa-after-hide` bubble from nested dropdowns and
+  dialogs, so only handle events whose target is the element itself.
+- `wa-dropdown` is `display: contents`: position or hide it through a wrapper element.
 
 ***
 

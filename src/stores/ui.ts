@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
-export type ViewMode = 'grid' | 'table'
+export const VIEW_MODES = ['grid', 'table'] as const
+export type ViewMode = typeof VIEW_MODES[number]
 
 export const useUiStore = defineStore('ui', () => {
   const viewMode = ref<ViewMode>('grid')

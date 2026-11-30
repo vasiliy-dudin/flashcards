@@ -5,17 +5,15 @@
       <span v-if="totalCount > 0" class="inbox__progress">
         {{ reviewedCount }} / {{ totalCount }}
       </span>
-      <label class="inbox__autoplay-toggle">
-        <input
-          type="checkbox"
-          :checked="settingsStore.settings.autoPlayAudio"
-          @change="toggleAutoPlay"
-        />
-        Auto-play
-      </label>
+      <wa-switch
+        class="inbox__autoplay-toggle"
+        size="s"
+        :checked="settingsStore.settings.autoPlayAudio"
+        @change="toggleAutoPlay"
+      >Auto-play</wa-switch>
     </header>
 
-    <p v-if="persistError" class="inbox__persist-error">{{ persistError }}</p>
+    <wa-callout v-if="persistError" class="inbox__persist-error" variant="danger" size="s">{{ persistError }}</wa-callout>
 
     <div v-if="!currentCard" class="inbox__empty">
       <p class="inbox__empty-text">All done for today!</p>
@@ -29,9 +27,10 @@
             <span v-if="!isReverse" class="inbox__word">{{ currentCard.word }}</span>
             <p v-else class="inbox__definition">{{ currentCard.definition }}</p>
           </div>
-          <button v-if="!isRevealed" class="inbox__reveal-trigger" @click="revealCard">
-            Show answer ▾
-          </button>
+          <AppButton v-if="!isRevealed" class="inbox__reveal-trigger" appearance="plain" @click="revealCard">
+            Show answer
+            <wa-icon slot="end" name="chevron-down" />
+          </AppButton>
           <div class="inbox__card-reveal" :class="{ 'is-revealed': isRevealed }">
             <div class="inbox__card-reveal-inner">
               <div class="inbox__reveal-section">
@@ -40,16 +39,16 @@
               </div>
 
               <section v-if="currentCard.examples.length > 0" class="inbox__reveal-section">
-                <h3 class="inbox__reveal-label">Examples</h3>
+                <h3 class="section-label">Examples</h3>
                 <ul class="inbox__examples">
                   <li v-for="example in currentCard.examples" :key="example">{{ example }}</li>
                 </ul>
               </section>
 
               <section v-if="currentCard.tags.length > 0" class="inbox__reveal-section">
-                <h3 class="inbox__reveal-label">Tags</h3>
+                <h3 class="section-label">Tags</h3>
                 <div class="inbox__reveal-tags">
-                  <span v-for="tag in currentCard.tags" :key="tag" class="inbox__reveal-tag">{{ tag }}</span>
+                  <wa-tag v-for="tag in currentCard.tags" :key="tag" size="s" pill>{{ tag }}</wa-tag>
                 </div>
               </section>
 
@@ -58,14 +57,14 @@
               </p>
 
               <section v-if="currentCard.dictionary.meanings.length > 0" class="inbox__reveal-section">
-                <h3 class="inbox__reveal-label">Dictionary</h3>
+                <h3 class="section-label">Dictionary</h3>
                 <ol class="inbox__reveal-meanings">
                   <li v-for="meaning in currentCard.dictionary.meanings" :key="meaning">{{ meaning }}</li>
                 </ol>
               </section>
 
               <section v-if="currentCard.aiExample" class="inbox__reveal-section">
-                <h3 class="inbox__reveal-label">AI Example</h3>
+                <h3 class="section-label">AI Example</h3>
                 <p class="inbox__notes">
                   <template v-for="(part, index) in aiExampleParts" :key="index">
                     <strong v-if="part.bold">{{ part.text }}</strong>
@@ -81,13 +80,11 @@
       <div class="inbox__controls">
         <AppButton
           v-if="currentCard.audioUrl"
-          variant="ghost-subtle"
-          aria-label="Play pronunciation"
           @click.stop="playAudio"
-        >▶ Play</AppButton>
+        ><wa-icon slot="start" library="outline" name="play" />Play</AppButton>
         <CardActionMenu
           :card="(currentCard as Card)"
-          size="md"
+          size="m"
           @edit="editingCard = currentCard ?? null"
           @deleted="onCardDeleted"
           @updated="onCardUpdated"
@@ -99,7 +96,8 @@
           v-for="button in GRADE_BUTTONS"
           :key="button.grade"
           :variant="button.variant"
-          size="lg"
+          appearance="filled"
+          size="l"
           class="inbox__action-btn"
           @click="submitReview(button.grade)"
         >
@@ -159,13 +157,13 @@ const cardsStore = useCardsStore()
 const settingsStore = useSettingsStore()
 const { isOnline } = useOnline()
 
-type ButtonVariant = 'danger' | 'secondary' | 'success' | 'primary'
+type ButtonVariant = 'danger' | 'neutral' | 'success' | 'brand'
 
 const GRADE_BUTTONS: ReadonlyArray<{ grade: FsrsGrade; label: string; variant: ButtonVariant }> = [
   { grade: 1, label: 'Again', variant: 'danger' },
-  { grade: 2, label: 'Hard', variant: 'secondary' },
+  { grade: 2, label: 'Hard', variant: 'neutral' },
   { grade: 3, label: 'Good', variant: 'success' },
-  { grade: 4, label: 'Easy', variant: 'primary' },
+  { grade: 4, label: 'Easy', variant: 'brand' },
 ]
 
 const session = ref<ReviewSession>({ main: [], learning: [] })
@@ -327,84 +325,78 @@ function onCardEditSaved(updated: Card): void {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: var(--space-6);
-  gap: var(--space-5);
+  padding: var(--wa-space-xl);
+  gap: var(--wa-space-l);
   height: 100%;
 }
 
 .inbox__header {
   width: 100%;
-  max-width: 640px;
+  max-width: var(--content-max-width);
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
 .inbox__title {
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-bold);
+  font-size: var(--wa-font-size-l);
+  font-weight: var(--wa-font-weight-bold);
 }
 
 .inbox__progress {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
+  font-size: var(--wa-font-size-s);
+  color: var(--wa-color-text-quiet);
 }
 
 .inbox__empty {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-3);
-  margin-top: var(--space-8);
+  gap: var(--wa-space-s);
+  margin-top: var(--wa-space-4xl);
 }
 
 .inbox__empty-text {
-  font-size: var(--font-size-xl);
-  font-weight: var(--font-weight-medium);
+  font-size: var(--wa-font-size-xl);
+  font-weight: var(--wa-font-weight-semibold);
 }
 
 .inbox__empty-sub {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
+  font-size: var(--wa-font-size-s);
+  color: var(--wa-color-text-quiet);
 }
 
 .inbox__stage {
   width: 100%;
-  max-width: 640px;
+  max-width: var(--content-max-width);
 }
 
 .inbox__card {
   width: 100%;
-  border-radius: var(--radius-lg);
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
+  border-radius: var(--wa-border-radius-l);
+  background-color: var(--wa-color-surface-default);
+  border: var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border);
   overflow: hidden;
 }
 
 .inbox__card-front {
-  padding: var(--space-6);
+  padding: var(--wa-space-xl);
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 140px;
+  // Keeps short words from collapsing the card while the answer is hidden.
+  min-height: 8.75rem;
 }
 
+// A full-width strip along the bottom edge of the card, not a free-standing button
 .inbox__reveal-trigger {
   width: 100%;
-  padding: var(--space-3) var(--space-6);
-  border: none;
-  border-top: 1px solid var(--color-border);
-  background: none;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-  cursor: pointer;
-  text-align: center;
-  user-select: none;
+  border-top: var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border);
+}
 
-  &:hover {
-    background-color: color-mix(in srgb, var(--color-text-muted) 6%, transparent);
-    color: var(--color-text);
-  }
+.inbox__reveal-trigger::part(button) {
+  width: 100%;
+  border-radius: 0;
 }
 
 .inbox__card-reveal {
@@ -412,149 +404,134 @@ function onCardEditSaved(updated: Card): void {
   max-height: 0;
 
   &.is-revealed {
-    max-height: 2000px;
-    transition: max-height 0.35s ease;
+    // max-height cannot animate to "none"; any value taller than the longest answer works.
+    max-height: 125rem;
+    transition: max-height var(--wa-transition-slow) var(--wa-transition-easing);
   }
 }
 
 .inbox__card-reveal-inner {
-  border-top: 1px solid var(--color-border);
-  padding: var(--space-6);
+  border-top: var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border);
+  padding: var(--wa-space-xl);
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--wa-space-m);
 }
 
 .inbox__reveal-section {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-}
-
-.inbox__reveal-label {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
-  color: var(--color-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  gap: var(--wa-space-xs);
 }
 
 .inbox__reveal-text {
-  font-size: var(--font-size-sm);
-  line-height: var(--line-height-base);
+  font-size: var(--wa-font-size-s);
+  line-height: var(--wa-line-height-normal);
 }
 
 .inbox__reveal-transcription {
-  font-size: var(--font-size-base);
-  color: var(--color-text-muted);
+  font-size: var(--wa-font-size-m);
+  color: var(--wa-color-text-quiet);
   font-style: italic;
 }
 
 .inbox__reveal-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1);
-}
-
-.inbox__reveal-tag {
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-  background-color: var(--color-surface-2);
-  padding: 1px var(--space-2);
-  border-radius: var(--radius-full);
+  gap: var(--wa-space-2xs);
 }
 
 .inbox__reveal-meanings {
   margin: 0;
-  padding-left: var(--space-4);
-  font-size: var(--font-size-sm);
-  line-height: var(--line-height-base);
+  padding-left: var(--wa-space-m);
+  font-size: var(--wa-font-size-s);
+  line-height: var(--wa-line-height-normal);
 
-  li + li { margin-top: var(--space-1); }
+  li + li { margin-top: var(--wa-space-2xs); }
 }
 
 .inbox__word {
-  font-size: var(--font-size-2xl);
-  font-weight: var(--font-weight-bold);
+  font-size: var(--wa-font-size-2xl);
+  font-weight: var(--wa-font-weight-bold);
 }
 
 .inbox__definition {
-  font-size: var(--font-size-base);
-  line-height: var(--line-height-base);
+  font-size: var(--wa-font-size-m);
+  line-height: var(--wa-line-height-normal);
 }
 
 .inbox__examples {
   list-style: disc inside;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--wa-space-xs);
 
   li {
-    font-size: var(--font-size-sm);
-    color: var(--color-text-muted);
+    font-size: var(--wa-font-size-s);
+    color: var(--wa-color-text-quiet);
   }
 }
 
 .inbox__notes {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
+  font-size: var(--wa-font-size-s);
+  color: var(--wa-color-text-quiet);
   font-style: italic;
 }
 
 .inbox__actions {
   display: flex;
-  gap: var(--space-4);
+  gap: var(--wa-space-m);
   width: 100%;
-  max-width: 640px;
+  max-width: var(--content-max-width);
 }
 
 .inbox__autoplay-toggle {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
-  cursor: pointer;
-  user-select: none;
+  color: var(--wa-color-text-quiet);
 }
 
 .inbox__controls {
   width: 100%;
-  max-width: 640px;
+  max-width: var(--content-max-width);
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
-  min-height: 36px;
+  gap: var(--wa-space-xs);
+  min-height: var(--wa-form-control-height);
 }
 
 .inbox__persist-error {
   width: 100%;
-  max-width: 640px;
-  font-size: var(--font-size-sm);
-  color: var(--color-danger);
-  background-color: color-mix(in srgb, var(--color-danger) 10%, transparent);
-  border-radius: var(--radius-sm);
-  padding: var(--space-2) var(--space-3);
+  max-width: var(--content-max-width);
 }
 
 .inbox__action-btn {
   flex: 1;
+  min-width: 0;
+}
+
+// Two-line label (grade + next interval), so the button grows instead of keeping the control height
+.inbox__action-btn::part(button) {
+  height: auto;
+  padding-block: var(--wa-space-s);
+}
+
+.inbox__action-btn::part(label) {
+  display: flex;
   flex-direction: column;
-  font-size: var(--font-size-base);
-  border-radius: var(--radius-md);
+  align-items: center;
+  gap: var(--wa-space-2xs);
 }
 
 .inbox__action-interval {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-normal);
+  font-size: var(--wa-font-size-2xs);
+  font-weight: var(--wa-font-weight-normal);
   opacity: 0.8;
 }
 
 @media (max-width: #{$bp-mobile}) {
   .inbox {
-    padding: var(--space-4);
-    gap: var(--space-4);
+    padding: var(--wa-space-m);
+    gap: var(--wa-space-m);
   }
 
   .inbox__header,
@@ -566,18 +543,17 @@ function onCardEditSaved(updated: Card): void {
   }
 
   .inbox__word {
-    font-size: var(--font-size-xl);
+    font-size: var(--wa-font-size-xl);
     overflow-wrap: anywhere;
   }
 
   .inbox__actions {
-    gap: var(--space-2);
+    gap: var(--wa-space-xs);
   }
 
   // Four grade buttons must share a narrow screen instead of keeping their content width
-  .inbox__action-btn {
-    min-width: 0;
-    padding-inline: var(--space-2);
+  .inbox__action-btn::part(button) {
+    padding-inline: var(--wa-space-xs);
   }
 }
 </style>

@@ -1,15 +1,8 @@
 <template>
   <template v-if="authStore.isAuthenticated">
-    <button
-      class="app-burger"
-      aria-label="Open menu"
-      :aria-expanded="uiStore.sidebarOpen"
-      @click="uiStore.toggleSidebar()"
-    >
-      <span class="app-burger__bar" />
-      <span class="app-burger__bar" />
-      <span class="app-burger__bar" />
-    </button>
+    <AppButton class="app-burger" appearance="filled-outlined" @click="uiStore.toggleSidebar()">
+      <wa-icon name="bars" label="Open menu" />
+    </AppButton>
 
     <div
       v-if="uiStore.sidebarOpen"
@@ -30,6 +23,7 @@
 import { watch, watchEffect } from 'vue'
 import { useRoute } from 'vue-router'
 import AppSidebar from './components/AppSidebar.vue'
+import AppButton from './components/AppButton.vue'
 import { useSettingsStore } from './stores/settings'
 import { useAuthStore } from './stores/auth'
 import { useUiStore } from './stores/ui'
@@ -39,8 +33,13 @@ const authStore = useAuthStore()
 const uiStore = useUiStore()
 const route = useRoute()
 
+const WEB_AWESOME_THEME_CLASS = 'wa-theme-default'
+const WEB_AWESOME_DARK_CLASS = 'wa-dark'
+
+document.documentElement.classList.add(WEB_AWESOME_THEME_CLASS)
+
 watchEffect(() => {
-  document.documentElement.dataset.theme = settingsStore.settings.theme
+  document.documentElement.classList.toggle(WEB_AWESOME_DARK_CLASS, settingsStore.settings.theme === 'dark')
 })
 
 watch(route, () => {
@@ -58,37 +57,18 @@ watch(
   display: none;
 
   @media (max-width: #{$bp-mobile}) {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    gap: var(--space-1);
+    display: inline-block;
     position: fixed;
-    top: max(var(--space-3), env(safe-area-inset-top, 0px));
-    left: max(var(--space-3), env(safe-area-inset-left, 0px));
+    top: max(var(--wa-space-s), env(safe-area-inset-top, 0px));
+    left: max(var(--wa-space-s), env(safe-area-inset-left, 0px));
     z-index: var(--z-index-sidebar);
-    width: 44px;
-    height: 44px;
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    padding: 0;
   }
-}
-
-.app-burger__bar {
-  display: block;
-  width: 18px;
-  height: 2px;
-  background: var(--color-text);
-  border-radius: var(--radius-full);
 }
 
 .app-backdrop {
   position: fixed;
   inset: 0;
-  background: var(--color-overlay);
+  background: var(--wa-color-overlay-modal);
   z-index: var(--z-index-overlay);
 }
 </style>

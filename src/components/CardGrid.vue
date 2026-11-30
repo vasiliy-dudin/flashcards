@@ -6,15 +6,18 @@
       :key="card.id"
       class="card-grid__item"
       :class="{ 'is-selected': selectedIds.has(card.id) }"
+      @mousedown.shift.prevent
       @click="onItemClick(card, $event)"
     >
-      <label class="card-grid__checkbox" @click.stop>
-        <input
-          type="checkbox"
+      <!-- The whole circle takes the click (Shift selects a range); the checkbox itself only shows
+           the state and handles keyboard toggling. -->
+      <span class="card-grid__checkbox" @click.stop="onCheckboxClick(card, $event)">
+        <wa-checkbox
+          class="wa-visually-hidden-label"
           :checked="selectedIds.has(card.id)"
-          @click.stop="onCheckboxClick(card, $event)"
-        />
-      </label>
+          @change="onCheckboxKeyboardToggle(card)"
+        >Select {{ card.word }}</wa-checkbox>
+      </span>
       <CardItem :card="card" />
     </li>
   </ul>
@@ -67,6 +70,11 @@ function onCheckboxClick(card: Card, event: MouseEvent): void {
   }
 }
 
+function onCheckboxKeyboardToggle(card: Card): void {
+  lastSelectedId.value = card.id
+  emit('update:selectedIds', toggle(props.selectedIds, card.id))
+}
+
 function onItemClick(card: Card, event: MouseEvent): void {
   if (event.ctrlKey || event.metaKey) {
     lastSelectedId.value = card.id
@@ -85,11 +93,11 @@ function onItemClick(card: Card, event: MouseEvent): void {
 .card-grid {
   list-style: none;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(var(--card-grid-column-min-width), 1fr));
   align-items: stretch;
-  gap: var(--space-4);
-  padding-top: var(--space-2);
-  padding-left: var(--space-2);
+  gap: var(--wa-space-m);
+  padding-top: var(--wa-space-xs);
+  padding-left: var(--wa-space-xs);
 }
 
 .card-grid__item {
@@ -98,34 +106,31 @@ function onItemClick(card: Card, event: MouseEvent): void {
   cursor: pointer;
 
   &.is-selected > :last-child {
-    outline: 2px solid var(--color-primary);
+    outline: var(--wa-border-width-m) var(--wa-border-style) var(--wa-color-brand-fill-loud);
     outline-offset: 0;
   }
 }
 
 .card-grid__checkbox {
-  --_size: 32px;
+  --_size: var(--wa-space-xl);
   position: absolute;
-  top: calc(-1 * var(--space-2));
-  left: calc(-1 * var(--space-2));
+  top: calc(-1 * var(--wa-space-xs));
+  left: calc(-1 * var(--wa-space-xs));
   z-index: 1;
   width: var(--_size);
   height: var(--_size);
-  border-radius: 50%;
-  background-color: #fff;
+  border-radius: var(--wa-border-radius-circle);
+  background-color: var(--wa-color-surface-raised);
+  box-shadow: var(--wa-shadow-s);
   display: flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
   opacity: 0;
-  transition: opacity var(--transition-fast);
+  cursor: pointer;
+  transition: opacity var(--wa-transition-normal) var(--wa-transition-easing);
 
-  input[type='checkbox'] {
-    width: 15px;
-    height: 15px;
-    cursor: pointer;
-    accent-color: var(--color-primary);
-    margin: 0;
+  wa-checkbox {
+    pointer-events: none;
   }
 }
 
@@ -139,14 +144,14 @@ function onItemClick(card: Card, event: MouseEvent): void {
 .card-grid.has-selection .card-grid__checkbox { opacity: 1; }
 
 .card-grid__empty {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
+  font-size: var(--wa-font-size-s);
+  color: var(--wa-color-text-quiet);
   font-style: italic;
 }
 
 @media (max-width: #{$bp-mobile}) {
   .card-grid {
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(var(--card-grid-column-min-width-mobile), 1fr));
   }
 }
 </style>

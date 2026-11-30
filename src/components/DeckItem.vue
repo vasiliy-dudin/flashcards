@@ -1,27 +1,31 @@
 <template>
-  <li class="deck-item" ref="itemEl">
+  <li class="deck-item">
     <router-link :to="`/deck/${deck.id}`" class="deck-item__link">
-      <IconDecks /><span>{{ deck.name }}</span>
-      <span class="deck-item__count">{{ cardCount }}</span>
+      <wa-icon library="outline" name="layers" /><span>{{ deck.name }}</span>
+      <wa-badge class="deck-item__count" variant="neutral" appearance="filled" pill>{{ cardCount }}</wa-badge>
     </router-link>
-    <button
-      class="deck-item__actions-btn"
-      aria-label="Deck actions"
-      @click.stop="toggleMenu"
-    >
-      ···
-    </button>
-    <div v-if="menuOpen" class="deck-item__menu">
-      <button class="deck-item__menu-item" @click="handleRename">Rename</button>
-      <button class="deck-item__menu-item deck-item__menu-item--danger" @click="handleDelete">Delete</button>
+    <div class="deck-item__actions">
+      <wa-dropdown size="s" placement="bottom-end" @wa-select="onSelect">
+        <AppButton slot="trigger" appearance="plain" size="s">
+          <wa-icon name="ellipsis" label="Deck actions" />
+        </AppButton>
+        <wa-dropdown-item :value="DECK_ACTION.rename">Rename</wa-dropdown-item>
+        <wa-dropdown-item :value="DECK_ACTION.delete" variant="danger">Delete</wa-dropdown-item>
+      </wa-dropdown>
     </div>
   </li>
 </template>
 
 <script setup lang="ts">
-import { ref, onUnmounted } from 'vue'
+import WaDropdownItem from '@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js'
+import { WaSelectEvent } from '@awesome.me/webawesome/dist/events/select.js'
 import type { Deck } from '../types'
-import IconDecks from './icons/IconDecks.vue'
+import AppButton from './AppButton.vue'
+
+const DECK_ACTION = {
+  rename: 'rename',
+  delete: 'delete',
+} as const
 
 defineProps<{ deck: Deck; cardCount: number }>()
 const emit = defineEmits<{
@@ -29,42 +33,13 @@ const emit = defineEmits<{
   delete: []
 }>()
 
-const menuOpen = ref(false)
-const itemEl = ref<HTMLElement | null>(null)
-
-function toggleMenu(): void {
-  menuOpen.value ? closeMenu() : openMenu()
+function onSelect(event: Event): void {
+  if (!(event instanceof WaSelectEvent)) return
+  const item = event.detail.item
+  if (!(item instanceof WaDropdownItem)) return
+  if (item.value === DECK_ACTION.rename) emit('rename')
+  if (item.value === DECK_ACTION.delete) emit('delete')
 }
-
-function openMenu(): void {
-  menuOpen.value = true
-  setTimeout(() => {
-    document.addEventListener('click', onDocumentClick)
-  }, 0)
-}
-
-function closeMenu(): void {
-  menuOpen.value = false
-  document.removeEventListener('click', onDocumentClick)
-}
-
-function onDocumentClick(e: MouseEvent): void {
-  if (itemEl.value && !itemEl.value.contains(e.target as Node)) {
-    closeMenu()
-  }
-}
-
-function handleRename(): void {
-  closeMenu()
-  emit('rename')
-}
-
-function handleDelete(): void {
-  closeMenu()
-  emit('delete')
-}
-
-onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 </script>
 
 <style lang="scss" scoped>
@@ -73,9 +48,19 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
   display: flex;
   align-items: center;
 
-  &:hover .deck-item__actions-btn {
-    opacity: 1;
-    pointer-events: auto;
+  // Actions replace the count while the row is hovered or focused, and while their menu is open.
+  // The wrapper carries this because wa-dropdown's own host is display: contents.
+  &:hover,
+  &:focus-within,
+  &:has(wa-dropdown[open]) {
+    .deck-item__actions {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .deck-item__count {
+      visibility: hidden;
+    }
   }
 }
 
@@ -83,88 +68,32 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
   flex: 1;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) calc(var(--space-2) + 28px) var(--space-2) var(--space-4);
-  font-size: var(--font-size-sm);
-  color: var(--color-text);
+  gap: var(--wa-space-xs);
+  padding: var(--wa-space-xs) var(--wa-space-m);
+  font-size: var(--wa-font-size-s);
+  color: var(--wa-color-text-normal);
   text-decoration: none;
-  transition: background-color var(--transition-fast);
+  transition: background-color var(--wa-transition-normal) var(--wa-transition-easing);
 
   &:hover {
-    background-color: var(--color-surface-2);
+    background-color: var(--wa-color-neutral-fill-quiet);
   }
 
   &.router-link-exact-active {
-    background-color: var(--color-surface-2);
-    color: var(--color-primary);
+    background-color: var(--wa-color-neutral-fill-quiet);
+    color: var(--wa-color-brand-on-quiet);
   }
 }
 
 .deck-item__count {
   margin-left: auto;
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-  background-color: var(--color-surface-2);
-  padding: 1px var(--space-2);
-  border-radius: var(--radius-full);
-  min-width: 18px;
-  text-align: center;
 }
 
-.deck-item__actions-btn {
+.deck-item__actions {
   position: absolute;
-  right: var(--space-2);
+  right: var(--wa-space-xs);
   opacity: 0;
   pointer-events: none;
-  background: transparent;
-  border: none;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-base);
-  line-height: 1;
-  cursor: pointer;
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-sm);
-  transition: color var(--transition-fast), background-color var(--transition-fast), opacity var(--transition-fast);
-
-  &:hover {
-    color: var(--color-text);
-    background-color: var(--color-surface-2);
-  }
-}
-
-.deck-item__menu {
-  position: absolute;
-  top: 100%;
-  right: var(--space-2);
-  z-index: var(--z-index-dropdown);
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-md);
-  min-width: 120px;
-  display: flex;
-  flex-direction: column;
-  padding: var(--space-1) 0;
-}
-
-.deck-item__menu-item {
-  display: block;
-  width: 100%;
-  text-align: left;
-  padding: var(--space-2) var(--space-3);
-  background: transparent;
-  border: none;
-  font-size: var(--font-size-sm);
-  color: var(--color-text);
-  cursor: pointer;
-  transition: background-color var(--transition-fast);
-
-  &:hover {
-    background-color: var(--color-surface-2);
-  }
-
-  &--danger {
-    color: var(--color-danger);
-  }
+  transition: opacity var(--wa-transition-normal) var(--wa-transition-easing);
 }
 </style>

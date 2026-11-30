@@ -57,7 +57,8 @@ export interface Tag {
   cardCount: number
 }
 
-export type Theme = 'dark' | 'light'
+export const THEMES = ['dark', 'light'] as const
+export type Theme = typeof THEMES[number]
 
 export type SortKey = 'createdAt' | 'word' | 'dueDate' | 'interval'
 export type SortDir = 'asc' | 'desc'

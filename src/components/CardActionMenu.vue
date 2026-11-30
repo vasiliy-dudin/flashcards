@@ -1,66 +1,50 @@
 <template>
-  <div class="card-action-menu" ref="referenceEl">
-    <AppButton variant="ghost" :size="size" aria-label="Card actions" @click="toggleMenu">
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-        <circle cx="8" cy="3" r="1.5"/>
-        <circle cx="8" cy="8" r="1.5"/>
-        <circle cx="8" cy="13" r="1.5"/>
-      </svg>
-    </AppButton>
+  <wa-dropdown
+    ref="dropdownEl"
+    :size="size"
+    placement="bottom-end"
+    @wa-select="onSelect"
+    @wa-after-hide="showDeleteConfirm = false"
+  >
+    <wa-button slot="trigger" :size="size" :appearance="appearance">
+      <wa-icon name="ellipsis-vertical" label="Card actions" />
+    </wa-button>
 
-    <Teleport to="body">
-      <div v-if="menuOpen" class="card-action-menu__dropdown" ref="floatingEl" :style="floatingStyles">
-        <template v-if="showDeleteConfirm">
-          <span class="card-action-menu__confirm-text">Delete this card?</span>
-          <div class="card-action-menu__confirm-actions">
-            <button class="card-action-menu__item card-action-menu__item--secondary" @click="showDeleteConfirm = false">Cancel</button>
-            <button
-              class="card-action-menu__item card-action-menu__item--danger"
-              :disabled="isDeleting"
-              @click="handleDelete"
-            >{{ isDeleting ? '…' : 'Confirm' }}</button>
-          </div>
-        </template>
-        <template v-else>
-          <button v-if="showEdit" class="card-action-menu__item" @click="onEdit">Edit</button>
-          <hr v-if="showEdit" class="card-action-menu__divider" />
-          <button
-            class="card-action-menu__item"
-            :disabled="isUpdating"
-            @click="onToggleReview"
-          >{{ card.inReview ? 'Remove from review' : 'Send to review' }}</button>
-          <button
-            v-if="card.inReview"
-            class="card-action-menu__item"
-            :disabled="isUpdating"
-            @click="onResetProgress"
-          >Reset progress</button>
-          <button
-            class="card-action-menu__item"
-            :disabled="isUpdating"
-            @click="onToggleArchive"
-          >{{ card.archived ? 'Unarchive' : 'Archive' }}</button>
-          <button
-            v-if="!card.aiExample"
-            class="card-action-menu__item"
-            :disabled="isUpdating"
-            @click="onGenerateContent"
-          >Generate AI data</button>
-          <hr class="card-action-menu__divider" />
-          <button
-            class="card-action-menu__item card-action-menu__item--danger"
-            :disabled="isUpdating"
-            @click="onDelete"
-          >Delete</button>
-        </template>
-      </div>
-    </Teleport>
-  </div>
+    <template v-if="showDeleteConfirm">
+      <h3 class="card-action-menu__confirm-text">Delete this card?</h3>
+      <wa-dropdown-item :value="MENU_ACTION.cancelDelete">Cancel</wa-dropdown-item>
+      <wa-dropdown-item :value="MENU_ACTION.confirmDelete" variant="danger" :disabled="isDeleting">
+        {{ isDeleting ? 'Deleting…' : 'Confirm' }}
+      </wa-dropdown-item>
+    </template>
+    <template v-else>
+      <template v-if="showEdit">
+        <wa-dropdown-item :value="MENU_ACTION.edit">Edit</wa-dropdown-item>
+        <wa-divider />
+      </template>
+      <wa-dropdown-item :value="MENU_ACTION.toggleReview" :disabled="isUpdating">
+        {{ card.inReview ? 'Remove from review' : 'Send to review' }}
+      </wa-dropdown-item>
+      <wa-dropdown-item v-if="card.inReview" :value="MENU_ACTION.resetProgress" :disabled="isUpdating">
+        Reset progress
+      </wa-dropdown-item>
+      <wa-dropdown-item :value="MENU_ACTION.toggleArchive" :disabled="isUpdating">
+        {{ card.archived ? 'Unarchive' : 'Archive' }}
+      </wa-dropdown-item>
+      <wa-dropdown-item v-if="!card.aiExample" :value="MENU_ACTION.generateContent" :disabled="isUpdating">
+        Generate AI data
+      </wa-dropdown-item>
+      <wa-divider />
+      <wa-dropdown-item :value="MENU_ACTION.delete" variant="danger" :disabled="isUpdating">Delete</wa-dropdown-item>
+    </template>
+  </wa-dropdown>
 </template>
 
 <script setup lang="ts">
-import { ref, onUnmounted } from 'vue'
-import { useFloating, flip, shift, offset } from '@floating-ui/vue'
+import { ref } from 'vue'
+import WaDropdown from '@awesome.me/webawesome/dist/components/dropdown/dropdown.js'
+import WaDropdownItem from '@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js'
+import { WaSelectEvent } from '@awesome.me/webawesome/dist/events/select.js'
 import type { Card } from '../types'
 import {
   updateCard as updateCardApi,
@@ -71,12 +55,24 @@ import {
 import { useCardsStore } from '../stores/cards'
 import { useTagsStore } from '../stores/tags'
 import { useSettingsStore } from '../stores/settings'
-import AppButton from './AppButton.vue'
 
-const { card, showEdit = true, size = 'icon' } = defineProps<{
+const MENU_ACTION = {
+  edit: 'edit',
+  toggleReview: 'toggle-review',
+  resetProgress: 'reset-progress',
+  toggleArchive: 'toggle-archive',
+  generateContent: 'generate-content',
+  delete: 'delete',
+  cancelDelete: 'cancel-delete',
+  confirmDelete: 'confirm-delete',
+} as const
+
+const { card, showEdit = true, size = 's', appearance = 'outlined' } = defineProps<{
   card: Card
   showEdit?: boolean
-  size?: 'sm' | 'md' | 'lg' | 'icon'
+  size?: 's' | 'm'
+  /** Plain where it sits next to other plain icon buttons (card previews, table rows). */
+  appearance?: 'outlined' | 'plain'
 }>()
 const emit = defineEmits<{
   edit: []
@@ -88,54 +84,54 @@ const cardsStore = useCardsStore()
 const tagsStore = useTagsStore()
 const settingsStore = useSettingsStore()
 
-const menuOpen = ref(false)
 const showDeleteConfirm = ref(false)
 const isUpdating = ref(false)
 const isDeleting = ref(false)
-const referenceEl = ref<HTMLElement | null>(null)
-const floatingEl = ref<HTMLElement | null>(null)
-
-const { floatingStyles } = useFloating(referenceEl, floatingEl, {
-  placement: 'bottom-end',
-  strategy: 'fixed',
-  middleware: [offset(4), flip(), shift({ padding: 8 })],
-})
-
-function onDocumentClick(e: MouseEvent): void {
-  const target = e.target as Node
-  const inReference = referenceEl.value?.contains(target) ?? false
-  const inFloating = floatingEl.value?.contains(target) ?? false
-  if (!inReference && !inFloating) {
-    closeMenu()
-  }
-}
-
-function openMenu(): void {
-  menuOpen.value = true
-  setTimeout(() => {
-    document.addEventListener('click', onDocumentClick)
-  }, 0)
-}
+const dropdownEl = ref<WaDropdown | null>(null)
 
 function closeMenu(): void {
-  menuOpen.value = false
-  showDeleteConfirm.value = false
-  document.removeEventListener('click', onDocumentClick)
+  if (dropdownEl.value) dropdownEl.value.open = false
 }
 
-function toggleMenu(): void {
-  menuOpen.value ? closeMenu() : openMenu()
-}
-
-function onEdit(): void {
-  closeMenu()
-  emit('edit')
+/** Runs the picked action; delete asks for confirmation inside the still-open menu. */
+function onSelect(event: Event): void {
+  if (!(event instanceof WaSelectEvent)) return
+  const item = event.detail.item
+  if (!(item instanceof WaDropdownItem)) return
+  switch (item.value) {
+    case MENU_ACTION.edit:
+      emit('edit')
+      return
+    case MENU_ACTION.toggleReview:
+      void onToggleReview()
+      return
+    case MENU_ACTION.resetProgress:
+      void onResetProgress()
+      return
+    case MENU_ACTION.toggleArchive:
+      void onToggleArchive()
+      return
+    case MENU_ACTION.generateContent:
+      void onGenerateContent()
+      return
+    case MENU_ACTION.delete:
+      event.preventDefault()
+      showDeleteConfirm.value = true
+      return
+    case MENU_ACTION.cancelDelete:
+      event.preventDefault()
+      showDeleteConfirm.value = false
+      return
+    case MENU_ACTION.confirmDelete:
+      event.preventDefault()
+      void handleDelete()
+      return
+  }
 }
 
 async function onToggleReview(): Promise<void> {
   if (isUpdating.value) return
   isUpdating.value = true
-  closeMenu()
   try {
     const updated = await updateCardApi(card.id, { inReview: !card.inReview })
     cardsStore.updateCard(card.id, { inReview: updated.inReview })
@@ -150,7 +146,6 @@ async function onToggleReview(): Promise<void> {
 async function onResetProgress(): Promise<void> {
   if (isUpdating.value) return
   isUpdating.value = true
-  closeMenu()
   try {
     const updated = await resetProgressApi(card.id)
     cardsStore.updateCard(card.id, updated)
@@ -165,7 +160,6 @@ async function onResetProgress(): Promise<void> {
 async function onToggleArchive(): Promise<void> {
   if (isUpdating.value) return
   isUpdating.value = true
-  closeMenu()
   try {
     const updated = await updateCardApi(card.id, { archived: !card.archived })
     cardsStore.updateCard(card.id, { archived: updated.archived })
@@ -180,7 +174,6 @@ async function onToggleArchive(): Promise<void> {
 async function onGenerateContent(): Promise<void> {
   if (isUpdating.value) return
   isUpdating.value = true
-  closeMenu()
   cardsStore.startGenerating(card.id)
   const customPrompt = settingsStore.settings.aiPrompt.trim() || undefined
   try {
@@ -193,10 +186,6 @@ async function onGenerateContent(): Promise<void> {
     cardsStore.stopGenerating(card.id)
     isUpdating.value = false
   }
-}
-
-function onDelete(): void {
-  showDeleteConfirm.value = true
 }
 
 async function handleDelete(): Promise<void> {
@@ -214,67 +203,13 @@ async function handleDelete(): Promise<void> {
   }
 }
 
-onUnmounted(() => closeMenu())
 </script>
 
 <style lang="scss" scoped>
-.card-action-menu {
-  position: relative;
-}
-
-.card-action-menu__dropdown {
-  z-index: var(--z-index-floating);
-  min-width: 170px;
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  padding: var(--space-1);
-  box-shadow: var(--shadow-md);
-  display: flex;
-  flex-direction: column;
-}
-
-.card-action-menu__item {
-  width: 100%;
-  text-align: left;
-  padding: var(--space-2) var(--space-3);
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-sm);
-  color: var(--color-text);
-  cursor: pointer;
-  transition: background-color var(--transition-fast);
-
-  &:hover:not(:disabled) { background-color: var(--color-surface-2); }
-  &:disabled { opacity: 0.4; cursor: not-allowed; }
-
-  &--secondary {
-    color: var(--color-text-muted);
-  }
-
-  &--danger {
-    color: var(--color-danger);
-    &:hover:not(:disabled) {
-      background-color: color-mix(in srgb, var(--color-danger) 10%, transparent);
-    }
-  }
-}
-
-.card-action-menu__divider {
-  margin: var(--space-1) 0;
-  border: none;
-  border-top: 1px solid var(--color-border);
-}
-
 .card-action-menu__confirm-text {
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-  padding: var(--space-2) var(--space-3) var(--space-1);
-}
-
-.card-action-menu__confirm-actions {
-  display: flex;
-  gap: var(--space-1);
+  padding: var(--wa-space-xs) var(--wa-space-s) var(--wa-space-2xs);
+  font-size: var(--wa-font-size-2xs);
+  font-weight: var(--wa-font-weight-normal);
+  color: var(--wa-color-text-quiet);
 }
 </style>

@@ -1,52 +1,37 @@
 <template>
-  <div class="app-select-wrap has-dropdown-arrow">
-    <select
-      class="app-select"
-      v-bind="$attrs"
-      :value="modelValue"
-      @change="emit('update:modelValue', ($event.target as HTMLSelectElement).value)"
-    >
-      <slot />
-    </select>
-  </div>
+  <wa-select
+    class="wa-visually-hidden-label"
+    :label="label"
+    :value="modelValue"
+    :size="size"
+    @change="onChange"
+  >
+    <wa-option v-for="option in options" :key="option.value" :value="option.value">{{ option.label }}</wa-option>
+  </wa-select>
 </template>
 
-<script setup lang="ts">
-defineOptions({ inheritAttrs: false })
-defineProps<{ modelValue: string }>()
-const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
+<script setup lang="ts" generic="T extends string">
+import WaSelect from '@awesome.me/webawesome/dist/components/select/select.js'
+
+export interface SelectOption<V extends string> {
+  value: V
+  label: string
+}
+
+const { options, size = 's' } = defineProps<{
+  modelValue: T
+  /** Read by screen readers; visually hidden because toolbar selects are self-explanatory. */
+  label: string
+  options: SelectOption<T>[]
+  size?: 's' | 'm'
+}>()
+const emit = defineEmits<{ 'update:modelValue': [value: T] }>()
+
+/** Emits the picked option's value, typed as one of the known options. */
+function onChange(event: Event): void {
+  const select = event.currentTarget
+  if (!(select instanceof WaSelect)) return
+  const option = options.find(o => o.value === select.value)
+  if (option !== undefined) emit('update:modelValue', option.value)
+}
 </script>
-
-<style lang="scss" scoped>
-.app-select-wrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  color: var(--color-text-muted);
-  transition: color var(--transition-fast);
-
-  &:has(.app-select:hover),
-  &:has(.app-select:focus-visible) {
-    color: var(--color-text);
-  }
-
-}
-
-.app-select {
-  appearance: none;
-  padding: var(--space-2) var(--space-5) var(--space-2) var(--space-3);
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  color: inherit;
-  font-size: var(--font-size-sm);
-  cursor: pointer;
-  transition: border-color var(--transition-fast);
-
-  &:hover,
-  &:focus-visible {
-    border-color: var(--color-primary);
-    outline: none;
-  }
-}
-</style>

@@ -2,9 +2,20 @@ import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 import { VitePWA } from 'vite-plugin-pwa'
 
+const WEB_AWESOME_TAG_PREFIX = 'wa-'
+// The manifest needs a literal color: the light page background of the Web Awesome Default theme
+// (--wa-color-surface-lowered = --wa-color-gray-95). Keep in sync with index.html theme-color.
+const APP_BACKGROUND_COLOR = '#f1f2f3'
+
 export default defineConfig({
   plugins: [
-    vue(),
+    vue({
+      template: {
+        compilerOptions: {
+          isCustomElement: (tag) => tag.startsWith(WEB_AWESOME_TAG_PREFIX),
+        },
+      },
+    }),
     VitePWA({
       registerType: 'autoUpdate',
       strategies: 'injectManifest',
@@ -15,8 +26,8 @@ export default defineConfig({
         name: 'Flashcards',
         short_name: 'Flashcards',
         description: 'AI-assisted flashcards for learning English vocabulary',
-        theme_color: '#0f1117',
-        background_color: '#0f1117',
+        theme_color: APP_BACKGROUND_COLOR,
+        background_color: APP_BACKGROUND_COLOR,
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',

@@ -14,17 +14,19 @@
 
     <section class="sidebar__section">
       <router-link to="/" class="sidebar__nav-item">
-        <IconReview />Review
-        <span v-if="inboxTotalCount > 0" class="sidebar__count">
+        <wa-icon library="outline" name="refresh-cw" />Review
+        <wa-badge v-if="inboxTotalCount > 0" class="sidebar__count" variant="neutral" appearance="filled" pill>
           {{ inboxDueCount }} of {{ inboxTotalCount }}
-        </span>
+        </wa-badge>
       </router-link>
     </section>
 
     <section class="sidebar__section">
       <div class="sidebar__section-header">
-        <p class="sidebar__section-title">Decks</p>
-        <button class="sidebar__add-btn" aria-label="New deck" @click="showCreateDeckModal = true">+</button>
+        <p class="section-label sidebar__section-title">Decks</p>
+        <AppButton appearance="plain" size="s" @click="showCreateDeckModal = true">
+          <wa-icon name="plus" label="New deck" />
+        </AppButton>
       </div>
       <ul class="sidebar__list">
         <DeckItem
@@ -36,18 +38,21 @@
           @delete="onDeleteDeck(deck.id)"
         />
         <li v-if="decks.length === 0">
-          <button class="sidebar__cta" @click="showCreateDeckModal = true">+ Create your first deck</button>
+          <AppButton class="sidebar__cta" variant="brand" appearance="plain" size="s" @click="showCreateDeckModal = true">
+            <wa-icon slot="start" name="plus" />
+            Create your first deck
+          </AppButton>
         </li>
       </ul>
-      <p v-if="renameError" class="sidebar__error">{{ renameError }}</p>
+      <wa-callout v-if="renameError" class="sidebar__error" variant="danger" size="s">{{ renameError }}</wa-callout>
       <div v-if="deletingDeckId !== null" class="sidebar__delete-confirm">
         <span>Delete "{{ decksStore.getDeckById(deletingDeckId)?.name }}"?</span>
         <div class="sidebar__delete-confirm-actions">
-          <AppButton variant="secondary" size="sm" @click="deletingDeckId = null">Cancel</AppButton>
-          <AppButton variant="danger-subtle" size="sm" @click="handleDeleteConfirm">Yes</AppButton>
+          <AppButton size="s" @click="deletingDeckId = null">Cancel</AppButton>
+          <AppButton variant="danger" appearance="accent" size="s" @click="handleDeleteConfirm">Yes</AppButton>
         </div>
       </div>
-      <p v-if="deleteError" class="sidebar__error">{{ deleteError }}</p>
+      <wa-callout v-if="deleteError" class="sidebar__error" variant="danger" size="s">{{ deleteError }}</wa-callout>
     </section>
 
     <CreateDeckModal v-if="showCreateDeckModal" v-model="showCreateDeckModal" />
@@ -59,16 +64,16 @@
     />
 
     <section class="sidebar__section">
-      <p class="sidebar__section-title">Tags</p>
+      <p class="section-label sidebar__section-title">Tags</p>
       <ul class="sidebar__list">
         <li v-for="node in tagTreeNodes" :key="node.path">
           <router-link
             :to="`/tag/${encodeURIComponent(node.path)}`"
             class="sidebar__nav-item sidebar__tag-item"
-            :style="{ paddingLeft: `calc(var(--space-4) * ${BASE_INDENT_LEVELS + node.depth})` }"
+            :style="{ paddingLeft: `calc(var(--wa-space-m) * ${BASE_INDENT_LEVELS + node.depth})` }"
           >
-            <IconTags class="sidebar__icon" /><span>{{ node.label }}</span>
-            <span class="sidebar__count">{{ node.cardCount }}</span>
+            <wa-icon library="outline" name="tag" /><span>{{ node.label }}</span>
+            <wa-badge class="sidebar__count" variant="neutral" appearance="filled" pill>{{ node.cardCount }}</wa-badge>
           </router-link>
         </li>
         <li v-if="tagTreeNodes.length === 0" class="sidebar__empty">No tags yet</li>
@@ -78,7 +83,7 @@
     <p v-if="!isOnline" class="sidebar__offline-banner">You're offline</p>
 
     <div class="sidebar__footer">
-      <router-link to="/settings" class="sidebar__nav-item"><IconSettings />Settings</router-link>
+      <router-link to="/settings" class="sidebar__nav-item"><wa-icon library="outline" name="settings" />Settings</router-link>
     </div>
 
     <CardDetailModal
@@ -109,9 +114,6 @@ import DeckItem from './DeckItem.vue'
 import RenameDeckModal from './RenameDeckModal.vue'
 import SearchInput from './SearchInput.vue'
 import CardDetailModal from './CardDetailModal.vue'
-import IconReview from './icons/IconReview.vue'
-import IconTags from './icons/IconTags.vue'
-import IconSettings from './icons/IconSettings.vue'
 import AppButton from './AppButton.vue'
 import { useOnline } from '../composables/useOnline'
 
@@ -252,14 +254,14 @@ nav {
 
 .sidebar__footer {
   margin-top: auto;
-  border-top: 1px solid var(--color-border);
-  padding-top: var(--space-2);
-  padding-bottom: var(--space-2);
+  border-top: var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border);
+  padding-top: var(--wa-space-xs);
+  padding-bottom: var(--wa-space-xs);
 }
 
 .sidebar__search {
   position: relative;
-  padding: var(--space-3) var(--space-3) var(--space-2);
+  padding: var(--wa-space-s) var(--wa-space-s) var(--wa-space-xs);
 }
 
 // Without an explicit width the input keeps its ~194px intrinsic size and overflows
@@ -271,90 +273,60 @@ nav {
 .sidebar__search-results {
   position: absolute;
   top: 100%;
-  left: var(--space-3);
-  right: var(--space-3);
+  left: var(--wa-space-s);
+  right: var(--wa-space-s);
   z-index: var(--z-index-dropdown);
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-md);
+  background-color: var(--wa-color-surface-default);
+  border: var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border);
+  border-radius: var(--wa-border-radius-m);
+  box-shadow: var(--wa-shadow-m);
   list-style: none;
-  max-height: 280px;
+  // Room for about seven results before the list scrolls.
+  max-height: 17.5rem;
   overflow-y: auto;
 }
 
 .sidebar__search-result {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--wa-space-3xs);
   width: 100%;
   text-align: left;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--wa-space-xs) var(--wa-space-s);
   background: transparent;
   border: none;
   cursor: pointer;
-  transition: background-color var(--transition-fast);
-  &:hover { background-color: var(--color-surface-2); }
+  transition: background-color var(--wa-transition-normal) var(--wa-transition-easing);
+  &:hover { background-color: var(--wa-color-neutral-fill-quiet); }
 }
 
 .sidebar__search-result-word {
-  font-size: var(--font-size-sm);
-  color: var(--color-text);
+  font-size: var(--wa-font-size-s);
+  color: var(--wa-color-text-normal);
 }
 
 .sidebar__search-result-deck {
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
+  font-size: var(--wa-font-size-2xs);
+  color: var(--wa-color-text-quiet);
 }
 
 .sidebar__section {
-  margin-top: var(--space-4);
+  margin-top: var(--wa-space-m);
 }
 
 .sidebar__section-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-right: var(--space-2);
+  padding-right: var(--wa-space-xs);
 }
 
 .sidebar__section-title {
-  padding: var(--space-2) var(--space-4);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-bold);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--color-text-muted);
-}
-
-.sidebar__add-btn {
-  background: transparent;
-  border: none;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-base);
-  line-height: 1;
-  cursor: pointer;
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-sm);
-  transition: color var(--transition-fast), background-color var(--transition-fast);
-  &:hover {
-    color: var(--color-text);
-    background-color: var(--color-surface-2);
-  }
+  padding: var(--wa-space-xs) var(--wa-space-m);
 }
 
 .sidebar__cta {
-  display: block;
-  width: 100%;
-  text-align: left;
-  padding: var(--space-2) var(--space-4);
-  font-size: var(--font-size-sm);
-  color: var(--color-primary);
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  transition: background-color var(--transition-fast);
-  &:hover { background-color: var(--color-surface-2); }
+  margin-inline: var(--wa-space-xs);
 }
 
 .sidebar__list {
@@ -364,70 +336,61 @@ nav {
 .sidebar__nav-item {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
-  font-size: var(--font-size-sm);
-  color: var(--color-text);
+  gap: var(--wa-space-xs);
+  padding: var(--wa-space-xs) var(--wa-space-m);
+  font-size: var(--wa-font-size-s);
+  color: var(--wa-color-text-normal);
   text-decoration: none;
-  transition: background-color var(--transition-fast);
+  transition: background-color var(--wa-transition-normal) var(--wa-transition-easing);
 
   &:hover {
-    background-color: var(--color-surface-2);
+    background-color: var(--wa-color-neutral-fill-quiet);
   }
 
   &.router-link-exact-active {
-    background-color: var(--color-surface-2);
-    color: var(--color-primary);
+    background-color: var(--wa-color-neutral-fill-quiet);
+    color: var(--wa-color-brand-on-quiet);
   }
 }
 
 .sidebar__count {
   margin-left: auto;
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-  background-color: var(--color-surface-2);
-  padding: 1px var(--space-2);
-  border-radius: var(--radius-full);
-  min-width: 18px;
-  text-align: center;
 }
 
 .sidebar__empty {
-  padding: var(--space-2) var(--space-4);
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
+  padding: var(--wa-space-xs) var(--wa-space-m);
+  font-size: var(--wa-font-size-s);
+  color: var(--wa-color-text-quiet);
   font-style: italic;
 }
 
 .sidebar__offline-banner {
-  margin: auto var(--space-3) var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-  background-color: var(--color-surface-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  margin: auto var(--wa-space-s) var(--wa-space-xs);
+  padding: var(--wa-space-xs) var(--wa-space-s);
+  font-size: var(--wa-font-size-2xs);
+  color: var(--wa-color-text-quiet);
+  background-color: var(--wa-color-neutral-fill-quiet);
+  border: var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border);
+  border-radius: var(--wa-border-radius-s);
   text-align: center;
 }
 
 .sidebar__error {
-  padding: var(--space-2) var(--space-4);
-  font-size: var(--font-size-xs);
-  color: var(--color-danger);
+  margin: var(--wa-space-xs) var(--wa-space-m);
 }
 
 .sidebar__delete-confirm {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
+  gap: var(--wa-space-xs);
+  padding: var(--wa-space-xs) var(--wa-space-m);
+  font-size: var(--wa-font-size-2xs);
+  color: var(--wa-color-text-quiet);
 }
 
 .sidebar__delete-confirm-actions {
   display: flex;
-  gap: var(--space-2);
+  gap: var(--wa-space-xs);
 }
 
 @media (max-width: #{$bp-mobile}) {
@@ -438,8 +401,8 @@ nav {
     height: 100%;
     z-index: var(--z-index-sidebar);
     transform: translateX(-100%);
-    transition: transform var(--transition-normal);
-    box-shadow: var(--shadow-md);
+    transition: transform var(--wa-transition-slow) var(--wa-transition-easing);
+    box-shadow: var(--wa-shadow-m);
     overflow-y: auto;
 
     &.sidebar--mobile-open {
@@ -447,7 +410,6 @@ nav {
     }
   }
 
-  .sidebar__nav-item { min-height: 44px; }
-  .sidebar__add-btn  { min-width: 44px; min-height: 44px; }
+  .sidebar__nav-item { min-height: var(--touch-target-size); }
 }
 </style>
