@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import {
   createFsrsScheduler,
   createNewCardSchedule,
+  createReviewLog,
   reviewCard,
   toLocalDateString,
   type FsrsConfig,
@@ -82,7 +83,7 @@ describe('reviewCard', () => {
   })
 
   it('moves a New card graded Good to the 10-minute learning step', () => {
-    const { schedule } = reviewCard(scheduler, makeNewCard(), 3, NOW, REVIEW_ID)
+    const { schedule } = reviewCard(scheduler, makeNewCard(), { grade: 3, now: NOW, reviewId: REVIEW_ID })
     expect(schedule).toMatchObject({
       state: STATE_LEARNING,
       learningStep: 1,
@@ -93,7 +94,7 @@ describe('reviewCard', () => {
   })
 
   it('graduates a New card graded Easy straight to Review', () => {
-    const { schedule } = reviewCard(scheduler, makeNewCard(), 4, NOW, REVIEW_ID)
+    const { schedule } = reviewCard(scheduler, makeNewCard(), { grade: 4, now: NOW, reviewId: REVIEW_ID })
     expect(schedule.state).toBe(STATE_REVIEW)
     expect(schedule.scheduledDays).toBeGreaterThanOrEqual(1)
     expect(schedule.interval).toBe(Math.round(schedule.scheduledDays))
@@ -101,7 +102,7 @@ describe('reviewCard', () => {
   })
 
   it('logs the state before the review with the client review id', () => {
-    const { log } = reviewCard(scheduler, makeNewCard(), 3, NOW, REVIEW_ID)
+    const { log } = reviewCard(scheduler, makeNewCard(), { grade: 3, now: NOW, reviewId: REVIEW_ID })
     expect(log).toEqual({
       id: REVIEW_ID,
       cardId: 'card-1',
@@ -118,7 +119,7 @@ describe('reviewCard', () => {
   })
 
   it('sends a forgotten Review card to the 10-minute relearning step', () => {
-    const { schedule } = reviewCard(scheduler, makeReviewCard(), 1, NOW, REVIEW_ID)
+    const { schedule } = reviewCard(scheduler, makeReviewCard(), { grade: 1, now: NOW, reviewId: REVIEW_ID })
     expect(schedule).toMatchObject({
       state: STATE_RELEARNING,
       lapses: 1,
@@ -128,7 +129,7 @@ describe('reviewCard', () => {
   })
 
   it('grows stability and the interval of a Review card recalled on time', () => {
-    const { schedule, log } = reviewCard(scheduler, makeReviewCard(), 3, NOW, REVIEW_ID)
+    const { schedule, log } = reviewCard(scheduler, makeReviewCard(), { grade: 3, now: NOW, reviewId: REVIEW_ID })
     expect(schedule.state).toBe(STATE_REVIEW)
     expect(schedule.stability).toBeGreaterThan(7)
     expect(schedule.scheduledDays).toBeGreaterThan(7)
@@ -137,7 +138,7 @@ describe('reviewCard', () => {
 
   it('estimates memory state for a card with legacy progress but no FSRS state', () => {
     const legacyCard = makeReviewCard({ stability: null, difficulty: null, scheduledDays: 7 })
-    const { schedule, log } = reviewCard(scheduler, legacyCard, 3, NOW, REVIEW_ID)
+    const { schedule, log } = reviewCard(scheduler, legacyCard, { grade: 3, now: NOW, reviewId: REVIEW_ID })
     expect(log).toMatchObject({ stability: 7, difficulty: 5 })
     expect(schedule.state).toBe(STATE_REVIEW)
     expect(schedule.scheduledDays).toBeGreaterThan(7)
@@ -146,20 +147,20 @@ describe('reviewCard', () => {
   it('caps the interval at maxIntervalDays', async () => {
     const cappedScheduler = await createFsrsScheduler({ ...TEST_CONFIG, maxIntervalDays: 30 })
     const matureCard = makeReviewCard({ stability: 300, difficulty: 1, lastReviewAt: daysBefore(NOW, 300) })
-    const { schedule } = reviewCard(cappedScheduler, matureCard, 4, NOW, REVIEW_ID)
+    const { schedule } = reviewCard(cappedScheduler, matureCard, { grade: 4, now: NOW, reviewId: REVIEW_ID })
     expect(schedule.scheduledDays).toBeLessThanOrEqual(30)
   })
 
   it('falls back to the legacy due date when dueAt is missing', () => {
     const card = makeReviewCard({ dueAt: null, dueDate: '2026-11-28' })
-    const { log } = reviewCard(scheduler, card, 3, NOW, REVIEW_ID)
+    const { log } = reviewCard(scheduler, card, { grade: 3, now: NOW, reviewId: REVIEW_ID })
     expect(log.dueAt).toBe('2026-11-28T00:00:00.000Z')
   })
 
   it('does not mutate the input card', () => {
     const card = makeReviewCard()
     const snapshot = structuredClone(card)
-    reviewCard(scheduler, card, 1, NOW, REVIEW_ID)
+    reviewCard(scheduler, card, { grade: 1, now: NOW, reviewId: REVIEW_ID })
     expect(card).toEqual(snapshot)
   })
 })
@@ -167,5 +168,30 @@ describe('reviewCard', () => {
 describe('createFsrsScheduler', () => {
   it('rejects a parameter vector of the wrong length', async () => {
     await expect(createFsrsScheduler({ ...TEST_CONFIG, fsrsParameters: [1, 2, 3] })).rejects.toThrow()
+  })
+})
+
+describe('toLocalDateString', () => {
+  it('uses the calendar day of the given time zone', () => {
+    const lateEveningUtc = new Date('2026-11-30T22:30:00.000Z')
+    expect(toLocalDateString(lateEveningUtc, 'UTC')).toBe('2026-11-30')
+    expect(toLocalDateString(lateEveningUtc, 'Europe/Moscow')).toBe('2026-12-01')
+  })
+
+  it('rejects an unknown time zone', () => {
+    expect(() => toLocalDateString(NOW, 'Mars/Olympus')).toThrow(RangeError)
+  })
+})
+
+describe('createReviewLog', () => {
+  it('logs the current card state without scheduling the card', () => {
+    const card = makeReviewCard()
+    expect(createReviewLog(card, { grade: 2, now: NOW, reviewId: REVIEW_ID })).toMatchObject({
+      id: REVIEW_ID,
+      rating: 2,
+      state: STATE_REVIEW,
+      stability: 7,
+      difficulty: 5,
+    })
   })
 })

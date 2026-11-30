@@ -2,11 +2,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { db } from '../db/index.js'
-import { cards } from '../db/schema.js'
+import { cards, reviewLogs } from '../db/schema.js'
 import app from './cards.js'
 
 vi.mock('../services/generationQueue.js', () => ({
   generationQueue: { enqueue: vi.fn() },
+}))
+
+vi.mock('../services/tts.js', () => ({
+  generateAudio: vi.fn().mockResolvedValue({ audioUrl: '/audio/test.mp3' }),
 }))
 
 import { generationQueue } from '../services/generationQueue.js'
@@ -187,5 +191,113 @@ describe('POST /api/cards/:id/generate-content', () => {
     const row = db.select().from(cards).where(eq(cards.id, GENERATE_CONTENT_CARD_ID)).get()
     expect(row?.dictionary).toEqual({ transcription: '', meanings: [] })
     expect(row?.aiExample).toBe('')
+  })
+})
+
+const REVIEW_CARD_ID = 'test-review-route-card'
+
+const REVIEW_BODY = {
+  rating: 3,
+  reviewTime: '2026-11-30T10:00:00.000Z',
+  config: {
+    fsrsTargetRetention: 0.9,
+    fsrsParameters: [
+      0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722, 0.1666, 0.796,
+      1.4835, 0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425, 0.0912, 0.0658, 0.1542,
+    ],
+    maxIntervalDays: 365,
+    applyFuzzing: false,
+  },
+  timeZone: 'UTC',
+}
+
+function postJson(path: string, body: unknown): Promise<Response> {
+  return Promise.resolve(app.request(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }))
+}
+
+function cleanUpReviewCard(): void {
+  db.delete(cards).where(eq(cards.id, REVIEW_CARD_ID)).run()
+  db.delete(reviewLogs).where(eq(reviewLogs.cardId, REVIEW_CARD_ID)).run()
+}
+
+function insertReviewCard(): void {
+  db.insert(cards).values({
+    id: REVIEW_CARD_ID,
+    word: 'ubiquitous',
+    definition: 'found everywhere',
+    examples: [],
+    dictionary: { transcription: '', meanings: [] },
+    aiExample: '',
+    audioUrl: null,
+    deckId: 'test-deck',
+    tags: [],
+    interval: 0,
+    dueDate: '2026-11-30',
+    createdAt: '2026-11-30',
+    inReview: true,
+    archived: false,
+    stability: null,
+    difficulty: null,
+    dueAt: '2026-11-30T09:00:00.000Z',
+  }).run()
+}
+
+describe('POST /api/cards/:id/review', () => {
+  beforeEach(cleanUpReviewCard)
+  afterEach(cleanUpReviewCard)
+
+  it('returns the card scheduled by the server', async () => {
+    insertReviewCard()
+    const res = await postJson(`/${REVIEW_CARD_ID}/review`, { ...REVIEW_BODY, reviewId: 'test-route-review-1' })
+    expect(res.status).toBe(200)
+    const json = await res.json() as { status: string; card: typeof cards.$inferSelect }
+    expect(json.status).toBe('applied')
+    expect(json.card.reps).toBe(1)
+  })
+
+  it('returns 400 for a malformed review', async () => {
+    insertReviewCard()
+    const res = await postJson(`/${REVIEW_CARD_ID}/review`, { ...REVIEW_BODY, reviewId: 'test-route-review-2', rating: 7 })
+    expect(res.status).toBe(400)
+  })
+
+  it('returns 404 when the card does not exist', async () => {
+    const res = await postJson(`/${REVIEW_CARD_ID}/review`, { ...REVIEW_BODY, reviewId: 'test-route-review-3' })
+    expect(res.status).toBe(404)
+  })
+})
+
+describe('POST /api/cards/bulk-review', () => {
+  beforeEach(cleanUpReviewCard)
+  afterEach(cleanUpReviewCard)
+
+  it('returns a status for every queued review', async () => {
+    insertReviewCard()
+    const res = await postJson('/bulk-review', {
+      reviews: [{ ...REVIEW_BODY, reviewId: 'test-route-review-4', cardId: REVIEW_CARD_ID }, { broken: true }],
+    })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ statuses: ['applied', 'invalid'] })
+  })
+})
+
+describe('POST /api/cards', () => {
+  beforeEach(cleanUpReviewCard)
+  afterEach(cleanUpReviewCard)
+
+  it('makes a card from an older client without dueAt due immediately', async () => {
+    const res = await postJson('/', {
+      id: REVIEW_CARD_ID, word: 'ubiquitous', definition: 'found everywhere', examples: [],
+      dictionary: { transcription: '', meanings: [] }, aiExample: '', deckId: 'test-deck', tags: [],
+      interval: 1, dueDate: '2026-11-30', createdAt: '2026-11-30', inReview: false, archived: false,
+    })
+    expect(res.status).toBe(201)
+    const json = await res.json() as typeof cards.$inferSelect
+    expect(json.dueAt).not.toBeNull()
+    expect(json.state).toBe(0)
   })
 })

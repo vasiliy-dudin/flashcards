@@ -4,6 +4,8 @@ import { db } from '../db/index.js'
 import { cards } from '../db/schema.js'
 import { generateAudio } from '../services/tts.js'
 import { generationQueue } from '../services/generationQueue.js'
+import { applyBulkReviews, applyReview, InvalidReviewConfigError } from '../services/reviews.js'
+import { isReviewRequest } from '../services/reviewValidation.js'
 
 type CardInsert = typeof cards.$inferInsert
 
@@ -40,7 +42,9 @@ app.post('/', async (c) => {
     return c.json({ error: 'Missing required card fields' }, 400)
   }
   try {
-    const [row] = db.insert(cards).values(body).returning().all()
+    // Clients from before the FSRS state fields omit dueAt; a new card is due immediately
+    const values: CardInsert = { ...body, dueAt: body.dueAt ?? new Date().toISOString() }
+    const [row] = db.insert(cards).values(values).returning().all()
     if (!row.audioUrl) {
       generateAudio(row.word).then((result) => {
         if ('degraded' in result) {
@@ -132,19 +136,26 @@ app.delete('/:id', (c) => {
   return c.body(null, 204)
 })
 
-interface ReviewEntry {
-  id: string
-  interval: number
-  dueDate: string
-  stability?: number | null
-  difficulty?: number | null
-}
-
-function isReviewEntry(value: unknown): value is ReviewEntry {
-  if (typeof value !== 'object' || value === null) return false
-  const obj = value as Record<string, unknown>
-  return typeof obj.id === 'string' && typeof obj.interval === 'number' && typeof obj.dueDate === 'string'
-}
+app.post('/:id/review', async (c) => {
+  let body: unknown
+  try { body = await c.req.json() } catch {
+    return c.json({ error: 'Invalid JSON body' }, 400)
+  }
+  const request: unknown = typeof body === 'object' && body !== null ? { ...body, cardId: c.req.param('id') } : body
+  if (!isReviewRequest(request)) {
+    return c.json({ error: 'Review must have reviewId, rating 1–4, reviewTime, config and timeZone' }, 400)
+  }
+  try {
+    const result = await applyReview(request)
+    if (result.status === 'card-not-found') return c.json({ error: 'Card not found' }, 404)
+    return c.json(result)
+  } catch (err) {
+    if (err instanceof InvalidReviewConfigError) return c.json({ error: err.message }, 400)
+    const message = err instanceof Error ? err.message : String(err)
+    console.error('[cards] POST review failed:', request.cardId, message)
+    return c.json({ error: `Review failed: ${message}` }, 500)
+  }
+})
 
 app.post('/bulk-review', async (c) => {
   let body: unknown
@@ -152,37 +163,12 @@ app.post('/bulk-review', async (c) => {
     return c.json({ error: 'Invalid JSON body' }, 400)
   }
   if (typeof body !== 'object' || body === null || !Array.isArray((body as Record<string, unknown>).reviews)) {
-    return c.json({ error: 'Body must be { reviews: ReviewEntry[] }' }, 400)
+    return c.json({ error: 'Body must be { reviews: [] }' }, 400)
   }
-  const reviews = (body as { reviews: unknown[] }).reviews
-  if (!reviews.every(isReviewEntry)) {
-    return c.json({ error: 'Each review must have id (string), interval (number), dueDate (string)' }, 400)
-  }
-  try {
-    let updated = 0
-    db.transaction((tx) => {
-      for (const review of reviews) {
-        const patch: Partial<typeof cards.$inferInsert> = {
-          interval: review.interval,
-          dueDate: review.dueDate,
-        }
-        // JSON-parsed objects omit absent optional keys, so 'in' correctly detects FSRS reviews
-        if ('stability' in review) patch.stability = review.stability ?? null
-        if ('difficulty' in review) patch.difficulty = review.difficulty ?? null
-        const rows = tx.update(cards)
-          .set(patch)
-          .where(eq(cards.id, review.id))
-          .returning()
-          .all()
-        if (rows.length > 0) updated++
-      }
-    })
-    return c.json({ updated, skipped: reviews.length - updated })
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
-    console.error('[cards] POST bulk-review failed:', message)
-    return c.json({ error: `DB update failed: ${message}` }, 500)
-  }
+  const statuses = await applyBulkReviews((body as { reviews: unknown[] }).reviews)
+  // Older clients clear their whole offline queue on any 2xx, so a failed entry must fail the request
+  const httpStatus = statuses.includes('error') ? 500 : 200
+  return c.json({ statuses }, httpStatus)
 })
 
 export default app

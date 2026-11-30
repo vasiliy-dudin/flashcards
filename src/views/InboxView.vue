@@ -224,7 +224,7 @@ async function submitReview(grade: FsrsGrade): Promise<void> {
   persistError.value = ''
   let patch: CardSchedule
   try {
-    patch = reviewCard(scheduler, card, grade, new Date(), crypto.randomUUID()).schedule
+    patch = reviewCard(scheduler, card, { grade, now: new Date(), reviewId: crypto.randomUUID() }).schedule
   } catch (err) {
     persistError.value = 'Could not schedule this card. Please reload the page.'
     console.error('[InboxView] Failed to schedule card review:', card.id, err)
