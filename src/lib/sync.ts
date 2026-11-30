@@ -1,7 +1,7 @@
 import { fetchAllCards } from '../api/cards'
 import { fetchAllDecks } from '../api/decks'
 import { fetchAllTags } from '../api/tags'
-import { db, clearPendingReviews, loadPendingReviews } from './offline-store'
+import { db } from './offline-store'
 import { LAST_SYNCED_KEY } from './sync-constants'
 
 export { FLUSH_REVIEWS_SYNC_TAG, LAST_SYNCED_KEY } from './sync-constants'
@@ -40,29 +40,4 @@ export async function downloadAll(onProgress?: (done: number, total: number) => 
 
   localStorage.setItem(LAST_SYNCED_KEY, new Date().toISOString())
   return { audioMissed }
-}
-
-export async function flushPendingReviews(): Promise<void> {
-  const pending = (await loadPendingReviews())
-    .sort((a, b) => a.reviewedAt.localeCompare(b.reviewedAt))
-  if (pending.length === 0) return
-
-  const reviews = pending.map(({ cardId, interval, dueDate, stability, difficulty }) => {
-    const entry: { id: string; interval: number; dueDate: string; stability?: number | null; difficulty?: number | null } = { id: cardId, interval, dueDate }
-    // JSON-parsed objects don't include absent optional keys, so the server's
-    // 'stability' in review check correctly distinguishes absent from null.
-    if (stability !== undefined) entry.stability = stability
-    if (difficulty !== undefined) entry.difficulty = difficulty
-    return entry
-  })
-
-  const res = await fetch('/api/cards/bulk-review', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ reviews }),
-  })
-
-  if (!res.ok) throw new Error(`bulk-review failed: ${res.status}`)
-
-  await clearPendingReviews()
 }

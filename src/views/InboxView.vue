@@ -121,10 +121,12 @@ import { useSettingsStore } from '../stores/settings'
 import { createFsrsScheduler, reviewCard, type CardSchedule, type FsrsGrade, type FsrsScheduler } from '../../shared/fsrs'
 import { buildReviewQueue } from '../utils/buildReviewQueue'
 import { splitHighlight } from '../utils/highlightWord'
-import { updateCard as updateCardApi } from '../api/cards'
+import { submitReview as submitReviewApi } from '../api/cards'
 import { useOnline } from '../composables/useOnline'
 import { addPendingReview } from '../lib/offline-store'
-import { flushPendingReviews, FLUSH_REVIEWS_SYNC_TAG } from '../lib/sync'
+import { createReviewRequest, type ReviewRequest } from '../lib/review-request'
+import { flushPendingReviews } from '../lib/review-flush'
+import { FLUSH_REVIEWS_SYNC_TAG } from '../lib/sync'
 import { loadAllData } from '../loadAllData'
 
 const cardsStore = useCardsStore()
@@ -159,7 +161,7 @@ onMounted(async () => {
   try {
     scheduler = await createFsrsScheduler(settingsStore.settings)
   } catch (err) {
-    persistError.value = 'Could not start the review. Check the FSRS settings.'
+    // Online reviews are scheduled by the server; only offline reviews need this, and they report it themselves
     console.error('[InboxView] Failed to create FSRS scheduler:', err)
   }
 })
@@ -189,51 +191,57 @@ async function registerBackgroundSync(): Promise<void> {
   }
 }
 
-async function persistReview(card: Card, patch: CardSchedule): Promise<boolean> {
-  if (isOnline.value) {
-    try {
-      await updateCardApi(card.id, patch)
-      return true
-    } catch (err) {
-      persistError.value = 'Could not save your review. Please try again.'
-      console.error('[InboxView] Failed to persist card review:', card.id, err)
-      return false
-    }
+async function saveReviewOnline(card: Card, request: ReviewRequest): Promise<Card | null> {
+  try {
+    return await submitReviewApi(card.id, request)
+  } catch (err) {
+    persistError.value = 'Could not save your review. Please try again.'
+    console.error('[InboxView] Failed to save review:', card.id, err)
+    return null
+  }
+}
+
+// Offline the schedule is computed locally only to update this device; the server recomputes it on sync
+async function saveReviewOffline(card: Card, request: ReviewRequest): Promise<CardSchedule | null> {
+  if (!scheduler) {
+    persistError.value = 'Offline review is unavailable. Check the FSRS settings.'
+    return null
   }
   try {
+    const input = { grade: request.rating, now: new Date(request.reviewTime), reviewId: request.reviewId, timeZone: request.timeZone }
+    const { schedule } = reviewCard(scheduler, card, input)
     await addPendingReview({
+      id: request.reviewId,
       cardId: card.id,
-      interval: patch.interval,
-      dueDate: patch.dueDate,
-      reviewedAt: new Date().toISOString(),
-      stability: patch.stability,
-      difficulty: patch.difficulty,
+      reviewedAt: request.reviewTime,
+      rating: request.rating,
+      config: request.config,
+      timeZone: request.timeZone,
     })
-    await registerBackgroundSync()
-    return true
+    return schedule
   } catch (err) {
     persistError.value = 'Could not save your review. Please try again.'
     console.error('[InboxView] Failed to queue offline review:', card.id, err)
-    return false
+    return null
   }
 }
 
 async function submitReview(grade: FsrsGrade): Promise<void> {
   const card = queue.value[0]
-  if (!card || !scheduler) return
+  if (!card) return
   persistError.value = ''
-  let patch: CardSchedule
-  try {
-    patch = reviewCard(scheduler, card, { grade, now: new Date(), reviewId: crypto.randomUUID() }).schedule
-  } catch (err) {
-    persistError.value = 'Could not schedule this card. Please reload the page.'
-    console.error('[InboxView] Failed to schedule card review:', card.id, err)
-    return
-  }
-  if (!await persistReview(card, patch)) return
-  cardsStore.updateCard(card.id, patch)
+  const request = createReviewRequest(grade, settingsStore.settings, new Date())
+  const saved = isOnline.value ? await saveReviewOnline(card, request) : await saveReviewOffline(card, request)
+  if (!saved) return
+  cardsStore.updateCard(card.id, saved)
   queue.value = queue.value.slice(1)
   isRevealed.value = false
+  if (!isOnline.value) {
+    // The review is already queued; a failed sync registration only delays upload until the next Inbox visit
+    registerBackgroundSync().catch((err: unknown) => {
+      console.error('[InboxView] Background sync registration failed:', err)
+    })
+  }
 }
 
 function onCardDeleted(): void {

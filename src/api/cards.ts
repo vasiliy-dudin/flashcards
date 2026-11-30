@@ -1,3 +1,4 @@
+import type { ReviewRequest } from '../lib/review-request'
 import type { Card } from '../types'
 import { apiFetch } from './fetch'
 
@@ -25,6 +26,18 @@ export async function updateCard(id: string, patch: Partial<Card>): Promise<Card
   })
   if (!res.ok) throw new Error(`Failed to update card ${id}: ${res.status}`)
   return res.json() as Promise<Card>
+}
+
+/** Sends a review to the server, which schedules the card; returns the updated card. */
+export async function submitReview(id: string, request: ReviewRequest): Promise<Card> {
+  const res = await apiFetch(`/api/cards/${id}/review`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+  })
+  if (!res.ok) throw new Error(`Failed to save review for card ${id}: ${res.status}`)
+  const body = await res.json() as { card: Card }
+  return body.card
 }
 
 export async function deleteCard(id: string): Promise<void> {

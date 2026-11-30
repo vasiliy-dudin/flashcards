@@ -4,8 +4,8 @@ import 'fake-indexeddb/auto'
 import type { Card, Deck, Tag } from '../types'
 import {
   addPendingReview,
-  clearPendingReviews,
   db,
+  deletePendingReviews,
   loadCards,
   loadDecks,
   loadPendingReviews,
@@ -14,6 +14,7 @@ import {
   saveDecks,
   saveTags,
 } from './offline-store'
+import type { RatedPendingReview } from './offline-store'
 
 const MOCK_CARD: Card = {
   id: 'card-1',
@@ -92,18 +93,29 @@ describe('tags', () => {
   })
 })
 
+function makeRatedReview(id: string): RatedPendingReview {
+  return {
+    id,
+    cardId: 'card-1',
+    reviewedAt: '2026-05-30T10:00:00Z',
+    rating: 3,
+    config: { fsrsTargetRetention: 0.9, fsrsParameters: [], maxIntervalDays: 365, applyFuzzing: true },
+    timeZone: 'UTC',
+  }
+}
+
 describe('pendingReviews', () => {
-  it('adds a pending review with auto-generated id', async () => {
-    await addPendingReview({ cardId: 'card-1', interval: 5, dueDate: '2026-06-05', reviewedAt: '2026-05-30T10:00:00Z' })
+  it('stores a rated review under its review id', async () => {
+    await addPendingReview(makeRatedReview('review-1'))
     const result = await loadPendingReviews()
     expect(result).toHaveLength(1)
-    expect(result[0].cardId).toBe('card-1')
-    expect(result[0].id).toBeTruthy()
+    expect(result[0]).toMatchObject({ id: 'review-1', cardId: 'card-1', rating: 3 })
   })
 
-  it('clears all pending reviews', async () => {
-    await addPendingReview({ cardId: 'card-1', interval: 5, dueDate: '2026-06-05', reviewedAt: '2026-05-30T10:00:00Z' })
-    await clearPendingReviews()
-    expect(await loadPendingReviews()).toHaveLength(0)
+  it('deletes only the given reviews', async () => {
+    await addPendingReview(makeRatedReview('review-1'))
+    await addPendingReview(makeRatedReview('review-2'))
+    await deletePendingReviews(['review-1'])
+    expect((await loadPendingReviews()).map(r => r.id)).toEqual(['review-2'])
   })
 })

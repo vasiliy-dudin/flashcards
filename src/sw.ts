@@ -3,7 +3,7 @@ import { precacheAndRoute, cleanupOutdatedCaches } from 'workbox-precaching'
 import { registerRoute } from 'workbox-routing'
 import { CacheFirst, NetworkFirst } from 'workbox-strategies'
 
-import { clearPendingReviews, loadPendingReviews } from './lib/offline-store'
+import { flushPendingReviews } from './lib/review-flush'
 import { FLUSH_REVIEWS_SYNC_TAG } from './lib/sync-constants'
 
 declare const self: ServiceWorkerGlobalScope & {
@@ -36,20 +36,8 @@ self.addEventListener('sync', (event) => {
   }
 })
 
+// Rejecting makes the browser retry the sync later while reviews are still queued
 async function flushReviews(): Promise<void> {
-  const pending = (await loadPendingReviews())
-    .sort((a, b) => a.reviewedAt.localeCompare(b.reviewedAt))
-  if (pending.length === 0) return
-
-  const reviews = pending.map(({ cardId, interval, dueDate }) => ({ id: cardId, interval, dueDate }))
-
-  const res = await fetch('/api/cards/bulk-review', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ reviews }),
-  })
-
-  if (!res.ok) throw new Error(`bulk-review failed: ${res.status}`)
-
-  await clearPendingReviews()
+  const kept = await flushPendingReviews()
+  if (kept > 0) throw new Error(`${kept} reviews still queued after sync`)
 }

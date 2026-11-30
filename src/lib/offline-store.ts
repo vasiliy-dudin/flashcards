@@ -1,8 +1,10 @@
 import Dexie, { type Table } from 'dexie'
 
+import type { FsrsConfig, FsrsGrade } from '../../shared/fsrs'
 import type { Card, Deck, Tag } from '../types'
 
-export interface PendingReview {
+/** Offline review queued by app versions before server-side scheduling: it carries a client-computed schedule. */
+export interface LegacyPendingReview {
   id: string
   cardId: string
   interval: number
@@ -11,6 +13,18 @@ export interface PendingReview {
   stability?: number | null
   difficulty?: number | null
 }
+
+/** Offline review the server schedules from the rating when it syncs; id doubles as the server review id. */
+export interface RatedPendingReview {
+  id: string
+  cardId: string
+  reviewedAt: string
+  rating: FsrsGrade
+  config: FsrsConfig
+  timeZone: string
+}
+
+export type PendingReview = LegacyPendingReview | RatedPendingReview
 
 class FlashcardsDb extends Dexie {
   cards!: Table<Card>
@@ -55,14 +69,14 @@ export async function loadTags(): Promise<Tag[]> {
   return db.tags.toArray()
 }
 
-export async function addPendingReview(review: Omit<PendingReview, 'id'>): Promise<void> {
-  await db.pendingReviews.add({ ...review, id: crypto.randomUUID() })
+export async function addPendingReview(review: RatedPendingReview): Promise<void> {
+  await db.pendingReviews.add(review)
 }
 
 export async function loadPendingReviews(): Promise<PendingReview[]> {
   return db.pendingReviews.toArray()
 }
 
-export async function clearPendingReviews(): Promise<void> {
-  await db.pendingReviews.clear()
+export async function deletePendingReviews(ids: string[]): Promise<void> {
+  await db.pendingReviews.bulkDelete(ids)
 }
