@@ -47,6 +47,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     include: ['src/**/*.test.ts', 'server/**/*.test.ts', 'shared/**/*.test.ts'],
+    // Each test worker gets its own empty in-memory database instead of data/flashcards.db
+    env: { FLASHCARDS_DB_PATH: ':memory:' },
     passWithNoTests: true,
   },
 })

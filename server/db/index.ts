@@ -8,7 +8,8 @@ import { applyFsrsStateMigration } from './fsrs-migration.js'
 import * as schema from './schema.js'
 
 const ROOT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const DB_PATH = join(ROOT_DIR, 'data', 'flashcards.db')
+// Tests set FLASHCARDS_DB_PATH to ':memory:' so they never touch the real database
+const DB_PATH = process.env.FLASHCARDS_DB_PATH ?? join(ROOT_DIR, 'data', 'flashcards.db')
 const MIGRATIONS_DIR = join(ROOT_DIR, 'drizzle')
 
 mkdirSync(dirname(DB_PATH), { recursive: true })
