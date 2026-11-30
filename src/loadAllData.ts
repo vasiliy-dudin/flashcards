@@ -1,10 +1,11 @@
 import { useCardsStore } from './stores/cards'
 import { useDecksStore } from './stores/decks'
 import { useTagsStore } from './stores/tags'
-import { fetchAllCards } from './api/cards'
+import { fetchAllCards, fetchNewCardsIntroducedSince } from './api/cards'
 import { fetchAllDecks } from './api/decks'
 import { fetchAllTags } from './api/tags'
 import { loadCards, loadDecks, loadTags } from './lib/offline-store'
+import { startOfLocalDay } from './utils/localDay'
 
 /** Fetches all cards, decks, and tags from the server and populates the stores. */
 export async function loadAllData(): Promise<void> {
@@ -16,6 +17,17 @@ export async function loadAllData(): Promise<void> {
   useCardsStore().setCards(cards)
   useDecksStore().setDecks(decks)
   useTagsStore().setTags(tags)
+  await loadNewCardsIntroducedToday()
+}
+
+// Only the daily new-card limit depends on this count, so a failure must not block loading the cards
+async function loadNewCardsIntroducedToday(): Promise<void> {
+  const now = new Date()
+  try {
+    useCardsStore().setNewCardsIntroducedToday(await fetchNewCardsIntroducedSince(startOfLocalDay(now)), now)
+  } catch (err) {
+    console.error('[loadAllData] Failed to load new cards introduced today; the daily limit counts from zero:', err)
+  }
 }
 
 /** Loads all cards, decks, and tags from the local IndexedDB cache and populates the stores. */

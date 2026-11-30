@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { eq, max } from 'drizzle-orm'
-import { State } from 'ts-fsrs'
+import { and, countDistinct, eq, gte, max } from 'drizzle-orm'
+import { Rating, State } from 'ts-fsrs'
 import { db } from '../db/index.js'
 import { cards, reviewLogs } from '../db/schema.js'
 import {
@@ -84,6 +84,19 @@ function recordReview(scheduler: FsrsScheduler, request: ReviewRequest, reviewTi
 export async function applyReview(request: ReviewRequest, now: Date = new Date()): Promise<ReviewResult> {
   const scheduler = await getScheduler(request.config)
   return recordReview(scheduler, request, resolveReviewTime(request.reviewTime, now))
+}
+
+/** Counts cards answered for the first time (state New, real rating) at or after `since`, for the daily new-card limit. */
+export function countNewCardsIntroducedSince(since: Date): number {
+  const row = db.select({ count: countDistinct(reviewLogs.cardId) })
+    .from(reviewLogs)
+    .where(and(
+      eq(reviewLogs.state, State.New),
+      gte(reviewLogs.rating, Rating.Again),
+      gte(reviewLogs.reviewTime, since.toISOString()),
+    ))
+    .get()
+  return row?.count ?? 0
 }
 
 /** Makes a card New again and logs the reset with the state it had; returns null when the card does not exist. */

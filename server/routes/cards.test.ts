@@ -322,3 +322,15 @@ describe('POST /api/cards/:id/reset-progress', () => {
     expect((await postJson(`/${REVIEW_CARD_ID}/reset-progress`, { timeZone: 'UTC' })).status).toBe(404)
   })
 })
+
+describe('GET /api/cards/new-introduced', () => {
+  it('returns the count of new cards answered since the given moment', async () => {
+    const res = await app.request(`/new-introduced?since=${encodeURIComponent('2026-11-30T00:00:00.000Z')}`)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ count: expect.any(Number) })
+  })
+
+  it('returns 400 without a valid since timestamp', async () => {
+    expect((await app.request('/new-introduced?since=yesterday')).status).toBe(400)
+  })
+})

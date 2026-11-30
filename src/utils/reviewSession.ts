@@ -11,11 +11,13 @@ export interface ReviewSession {
   learning: Card[]
 }
 
-function dueTime(card: Card): number {
-  return card.dueAt ? Date.parse(card.dueAt) : 0
+/** Returns when the card is due, in ms; cards created before dueAt existed use the server's legacy rule. */
+export function dueTime(card: Card): number {
+  return Date.parse(card.dueAt ?? `${card.dueDate.slice(0, 10)}T00:00:00.000Z`)
 }
 
-function isInLearningSteps(card: Card): boolean {
+/** Returns true for cards in a learning or relearning step. */
+export function isInLearningSteps(card: Card): boolean {
   return card.state === State.Learning || card.state === State.Relearning
 }
 

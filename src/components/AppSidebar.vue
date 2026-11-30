@@ -103,6 +103,7 @@ import { useSettingsStore } from '../stores/settings'
 import type { Card } from '../types'
 import { renameDeck, deleteDeck } from '../api/decks'
 import { buildReviewQueue } from '../utils/buildReviewQueue'
+import { sessionSize } from '../utils/reviewSession'
 import CreateDeckModal from './CreateDeckModal.vue'
 import DeckItem from './DeckItem.vue'
 import RenameDeckModal from './RenameDeckModal.vue'
@@ -145,9 +146,10 @@ const { tags } = storeToRefs(useTagsStore())
 const { cards } = storeToRefs(cardsStore)
 const { settings } = storeToRefs(useSettingsStore())
 
-const inboxDueCount = computed(() =>
-  buildReviewQueue(cards.value, new Date().toISOString().slice(0, 10), settings.value).length
-)
+const inboxDueCount = computed(() => {
+  const now = new Date()
+  return sessionSize(buildReviewQueue(cards.value, now, settings.value, cardsStore.newCardsIntroducedToday(now)))
+})
 const inboxTotalCount = computed(() =>
   cards.value.filter(c => c.inReview).length
 )

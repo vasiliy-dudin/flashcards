@@ -121,6 +121,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef } from 'vue'
+import { State } from 'ts-fsrs'
 import type { Card } from '../types'
 import AppButton from '../components/AppButton.vue'
 import CardActionMenu from '../components/CardActionMenu.vue'
@@ -202,8 +203,8 @@ onMounted(async () => {
       console.error('[InboxView] Flush/reload failed on mount:', err)
     }
   }
-  const today = new Date().toISOString().slice(0, 10)
-  session.value = { main: buildReviewQueue(cardsStore.cards, today, settingsStore.settings), learning: [] }
+  const now = new Date()
+  session.value = buildReviewQueue(cardsStore.cards, now, settingsStore.settings, cardsStore.newCardsIntroducedToday(now))
   showNextCard()
   try {
     scheduler.value = await createFsrsScheduler(settingsStore.settings)
@@ -286,6 +287,7 @@ async function submitReview(grade: FsrsGrade): Promise<void> {
   const saved = isOnline.value ? await saveReviewOnline(card, request) : await saveReviewOffline(card, request)
   if (!saved) return
   cardsStore.updateCard(card.id, saved)
+  if (card.state === State.New) cardsStore.recordNewCardIntroduced(new Date())
   session.value = completeReview(session.value, { ...card, ...saved }, new Date())
   reviewedCount.value += 1
   showNextCard()

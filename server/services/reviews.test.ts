@@ -3,7 +3,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { eq, inArray } from 'drizzle-orm'
 import { db } from '../db/index.js'
 import { cards, reviewLogs } from '../db/schema.js'
-import { applyBulkReviews, applyReview, InvalidReviewConfigError, resetCardProgress } from './reviews.js'
+import {
+  applyBulkReviews,
+  applyReview,
+  countNewCardsIntroducedSince,
+  InvalidReviewConfigError,
+  resetCardProgress,
+} from './reviews.js'
 import type { ReviewRequest } from './reviewValidation.js'
 
 const CARD_ID = 'test-reviews-card'
@@ -207,5 +213,26 @@ describe('resetCardProgress', () => {
     const result = await applyReview(makeRequest({ reviewTime: beforeReset }), NOW)
     expect(result.status).toBe('stale')
     expect(readCard()).toMatchObject({ state: STATE_NEW, reps: 0 })
+  })
+})
+
+describe('countNewCardsIntroducedSince', () => {
+  beforeEach(() => {
+    cleanUp()
+    insertNewCard()
+  })
+  afterEach(cleanUp)
+
+  it('counts a card once when it is answered for the first time and again later', async () => {
+    await applyReview(makeRequest({ reviewTime: NOW.toISOString() }), NOW)
+    const later = new Date(NOW.getTime() + MS_PER_HOUR)
+    await applyReview(makeRequest({ reviewTime: later.toISOString() }), later)
+    expect(countNewCardsIntroducedSince(new Date(NOW.getTime() - MS_PER_HOUR))).toBe(1)
+  })
+
+  it('ignores first answers before the given moment and progress resets', async () => {
+    await applyReview(makeRequest({ reviewTime: NOW.toISOString() }), NOW)
+    resetCardProgress(CARD_ID, 'UTC', new Date(NOW.getTime() + MS_PER_HOUR))
+    expect(countNewCardsIntroducedSince(new Date(NOW.getTime() + 30 * 60_000))).toBe(0)
   })
 })

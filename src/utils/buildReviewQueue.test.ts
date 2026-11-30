@@ -1,13 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import { buildReviewQueue } from './buildReviewQueue'
-import type { Card } from '../types'
+import type { Card, SettingsConfig } from '../types'
 
 const STATE_NEW = 0
+const STATE_LEARNING = 1
 const STATE_REVIEW = 2
+const MINUTE = 60_000
+const HOUR = 60 * MINUTE
 
-const TODAY = '2026-04-08'
-const YESTERDAY = '2026-04-07'
-const TOMORROW = '2026-04-09'
+// Local time: the queue works with the user's calendar day, whatever the test machine's zone
+const NOW = new Date(2026, 3, 8, 10, 0)
+
+function at(offsetMs: number): string {
+  return new Date(NOW.getTime() + offsetMs).toISOString()
+}
+
+function localTime(day: number, hour: number): string {
+  return new Date(2026, 3, day, hour, 0).toISOString()
+}
 
 function makeCard(overrides: Partial<Card> & { id: string }): Card {
   return {
@@ -20,14 +30,14 @@ function makeCard(overrides: Partial<Card> & { id: string }): Card {
     deckId: 'd1',
     tags: [],
     interval: 10,
-    dueDate: TODAY,
+    dueDate: '2026-04-08',
     createdAt: '2026-01-01',
     inReview: true,
     archived: false,
-    stability: null,
-    difficulty: null,
+    stability: 10,
+    difficulty: 5,
     state: STATE_REVIEW,
-    dueAt: null,
+    dueAt: at(-HOUR),
     lastReviewAt: null,
     reps: 1,
     lapses: 0,
@@ -37,114 +47,84 @@ function makeCard(overrides: Partial<Card> & { id: string }): Card {
   }
 }
 
-const BASE_CONFIG = {
+type QueueConfig = Pick<SettingsConfig, 'retireCards' | 'maxIntervalDays' | 'limitNewCardsPerDay'>
+
+const BASE_CONFIG: QueueConfig = {
   retireCards: false,
   maxIntervalDays: 365,
   limitNewCardsPerDay: null,
 }
 
+function mainIds(cards: Card[], config: QueueConfig = BASE_CONFIG, introducedToday = 0): string[] {
+  return buildReviewQueue(cards, NOW, config, introducedToday).main.map(card => card.id)
+}
+
 describe('buildReviewQueue', () => {
-  it('includes cards due today or earlier, excludes future cards', () => {
+  it('includes review cards due by the end of the local day', () => {
     const cards = [
-      makeCard({ id: 'past', dueDate: YESTERDAY }),
-      makeCard({ id: 'today', dueDate: TODAY }),
-      makeCard({ id: 'future', dueDate: TOMORROW }),
+      makeCard({ id: 'yesterday', dueAt: localTime(7, 9) }),
+      makeCard({ id: 'tonight', dueAt: localTime(8, 23) }),
+      makeCard({ id: 'tomorrow', dueAt: localTime(9, 0) }),
     ]
-    const result = buildReviewQueue(cards, TODAY, BASE_CONFIG)
-    expect(result.map(c => c.id)).toEqual(['past', 'today'])
+    expect(mainIds(cards)).toEqual(['yesterday', 'tonight'])
   })
 
-  it('sorts queue by dueDate ascending (oldest first)', () => {
+  it('puts the most overdue review cards first and new cards after reviews', () => {
     const cards = [
-      makeCard({ id: 'b', dueDate: TODAY }),
-      makeCard({ id: 'a', dueDate: YESTERDAY }),
+      makeCard({ id: 'new', state: STATE_NEW, dueAt: localTime(1, 12) }),
+      makeCard({ id: 'recent', dueAt: at(-HOUR) }),
+      makeCard({ id: 'old', dueAt: localTime(2, 12) }),
     ]
-    const result = buildReviewQueue(cards, TODAY, BASE_CONFIG)
-    expect(result.map(c => c.id)).toEqual(['a', 'b'])
+    expect(mainIds(cards)).toEqual(['old', 'recent', 'new'])
   })
 
-  it('retireCards: true excludes cards with interval >= maxIntervalDays', () => {
+  it('keeps learning steps due soon in the learning list and leaves later steps out', () => {
     const cards = [
-      makeCard({ id: 'active', interval: 100 }),
-      makeCard({ id: 'retired', interval: 365 }),
-      makeCard({ id: 'over', interval: 400 }),
+      makeCard({ id: 'step-soon', state: STATE_LEARNING, dueAt: at(5 * MINUTE) }),
+      makeCard({ id: 'step-later', state: STATE_LEARNING, dueAt: at(2 * HOUR) }),
     ]
-    const result = buildReviewQueue(cards, TODAY, {
-      ...BASE_CONFIG,
-      retireCards: true,
-      maxIntervalDays: 365,
-    })
-    expect(result.map(c => c.id)).toEqual(['active'])
+    const session = buildReviewQueue(cards, NOW, BASE_CONFIG, 0)
+    expect(session.learning.map(card => card.id)).toEqual(['step-soon'])
+    expect(session.main).toEqual([])
   })
 
-  it('retireCards: false keeps all cards regardless of interval', () => {
+  it('limits new cards by what is left of the daily limit', () => {
+    const cards = Array.from({ length: 5 }, (_, i) => makeCard({ id: `new${i}`, state: STATE_NEW, dueAt: at(-(5 - i) * MINUTE) }))
+    const config = { ...BASE_CONFIG, limitNewCardsPerDay: 5 }
+    expect(mainIds(cards, config, 3)).toEqual(['new0', 'new1'])
+    expect(mainIds(cards, config, 7)).toEqual([])
+  })
+
+  it('does not limit review cards by the new-card limit', () => {
+    const cards = [makeCard({ id: 'review' }), makeCard({ id: 'new', state: STATE_NEW })]
+    expect(mainIds(cards, { ...BASE_CONFIG, limitNewCardsPerDay: 0 })).toEqual(['review'])
+  })
+
+  it('allows unlimited new cards when the limit is null', () => {
+    const cards = Array.from({ length: 10 }, (_, i) => makeCard({ id: `new${i}`, state: STATE_NEW }))
+    expect(mainIds(cards, BASE_CONFIG, 100)).toHaveLength(10)
+  })
+
+  it('retires review cards that reached the maximum interval only when retireCards is on', () => {
+    const cards = [makeCard({ id: 'active', scheduledDays: 100 }), makeCard({ id: 'retired', scheduledDays: 365 })]
+    expect(mainIds(cards, { ...BASE_CONFIG, retireCards: true })).toEqual(['active'])
+    expect(mainIds(cards, { ...BASE_CONFIG, retireCards: false }).sort()).toEqual(['active', 'retired'])
+  })
+
+  it('excludes cards not in review and archived cards', () => {
     const cards = [
-      makeCard({ id: 'active', interval: 100 }),
-      makeCard({ id: 'maxed', interval: 365 }),
-    ]
-    const result = buildReviewQueue(cards, TODAY, {
-      ...BASE_CONFIG,
-      retireCards: false,
-      maxIntervalDays: 365,
-    })
-    expect(result).toHaveLength(2)
-  })
-
-  it('limitNewCardsPerDay caps new cards, keeps review cards', () => {
-    // New card = FSRS state New, regardless of interval
-    const cards = [
-      makeCard({ id: 'new1', state: STATE_NEW, interval: 1, dueDate: '2026-01-01', createdAt: '2026-01-01' }),
-      makeCard({ id: 'new2', state: STATE_NEW, interval: 1, dueDate: '2026-01-02', createdAt: '2026-01-02' }),
-      makeCard({ id: 'new3', state: STATE_NEW, interval: 1, dueDate: '2026-01-03', createdAt: '2026-01-03' }),
-      makeCard({ id: 'review', interval: 5, dueDate: YESTERDAY }),
-    ]
-    const result = buildReviewQueue(cards, TODAY, {
-      ...BASE_CONFIG,
-      limitNewCardsPerDay: 2,
-    })
-    const ids = result.map(c => c.id)
-    expect(ids).toContain('new1')
-    expect(ids).toContain('new2')
-    expect(ids).not.toContain('new3')
-    expect(ids).toContain('review')
-  })
-
-  it('limitNewCardsPerDay: null means unlimited new cards', () => {
-    const cards = Array.from({ length: 10 }, (_, i) =>
-      makeCard({ id: `new${i}`, state: STATE_NEW, interval: 1, dueDate: `2026-01-0${i + 1}`, createdAt: `2026-01-0${i + 1}` })
-    )
-    const result = buildReviewQueue(cards, TODAY, {
-      ...BASE_CONFIG,
-      limitNewCardsPerDay: null,
-    })
-    expect(result).toHaveLength(10)
-  })
-
-  it('excludes cards where inReview is false', () => {
-    const cards = [
-      makeCard({ id: 'enrolled', inReview: true }),
+      makeCard({ id: 'enrolled' }),
       makeCard({ id: 'not-enrolled', inReview: false }),
+      makeCard({ id: 'archived', archived: true }),
     ]
-    const result = buildReviewQueue(cards, TODAY, BASE_CONFIG)
-    expect(result.map(c => c.id)).toEqual(['enrolled'])
+    expect(mainIds(cards)).toEqual(['enrolled'])
   })
 
-  it('retireCards + limitNewCardsPerDay both apply together', () => {
+  it('falls back to the legacy due date when dueAt is missing', () => {
     const cards = [
-      makeCard({ id: 'retired', interval: 365 }),
-      makeCard({ id: 'new1', state: STATE_NEW, interval: 1, dueDate: TODAY, createdAt: TODAY }),
-      makeCard({ id: 'new2', state: STATE_NEW, interval: 1, dueDate: TODAY, createdAt: TODAY }),
-      makeCard({ id: 'review', interval: 5 }),
+      makeCard({ id: 'legacy-due', dueAt: null, dueDate: '2026-04-01' }),
+      makeCard({ id: 'legacy-future', dueAt: null, dueDate: '2026-04-20' }),
     ]
-    const result = buildReviewQueue(cards, TODAY, {
-      retireCards: true,
-      maxIntervalDays: 365,
-      limitNewCardsPerDay: 1,
-    })
-    const ids = result.map(c => c.id)
-    expect(ids).not.toContain('retired')
-    expect(ids).toContain('new1')
-    expect(ids).not.toContain('new2')
-    expect(ids).toContain('review')
+    expect(mainIds(cards)).toEqual(['legacy-due'])
   })
 })

@@ -8,6 +8,17 @@ export async function fetchAllCards(): Promise<Card[]> {
   return res.json() as Promise<Card[]>
 }
 
+/** Returns how many cards were answered for the first time since the given moment. */
+export async function fetchNewCardsIntroducedSince(since: Date): Promise<number> {
+  const res = await apiFetch(`/api/cards/new-introduced?since=${encodeURIComponent(since.toISOString())}`)
+  if (!res.ok) throw new Error(`Failed to fetch new card count: ${res.status}`)
+  const body: unknown = await res.json()
+  const count = typeof body === 'object' && body !== null ? (body as Record<string, unknown>).count : undefined
+  // A non-numeric count would turn the daily limit into NaN and silently hide every new card
+  if (typeof count !== 'number' || !Number.isFinite(count)) throw new Error('New card count response has no numeric count')
+  return count
+}
+
 export async function createCard(card: Card): Promise<Card> {
   const res = await apiFetch('/api/cards', {
     method: 'POST',

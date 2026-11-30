@@ -4,7 +4,13 @@ import { db } from '../db/index.js'
 import { cards } from '../db/schema.js'
 import { generateAudio } from '../services/tts.js'
 import { generationQueue } from '../services/generationQueue.js'
-import { applyBulkReviews, applyReview, InvalidReviewConfigError, resetCardProgress } from '../services/reviews.js'
+import {
+  applyBulkReviews,
+  applyReview,
+  countNewCardsIntroducedSince,
+  InvalidReviewConfigError,
+  resetCardProgress,
+} from '../services/reviews.js'
 import { isReviewRequest, isTimeZone } from '../services/reviewValidation.js'
 
 type CardInsert = typeof cards.$inferInsert
@@ -31,6 +37,13 @@ const app = new Hono()
 app.get('/', (c) => {
   const rows = db.select().from(cards).all()
   return c.json(rows)
+})
+
+// The client sends the start of its local day, so the server needs no time zone arithmetic
+app.get('/new-introduced', (c) => {
+  const since = c.req.query('since') ?? ''
+  if (Number.isNaN(Date.parse(since))) return c.json({ error: 'Query must have since=<ISO timestamp>' }, 400)
+  return c.json({ count: countNewCardsIntroducedSince(new Date(since)) })
 })
 
 app.post('/', async (c) => {

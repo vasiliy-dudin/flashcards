@@ -1,31 +1,46 @@
 import { State } from 'ts-fsrs'
 import type { Card, SettingsConfig } from '../types'
+import { startOfNextLocalDay } from './localDay'
+import { dueTime, isInLearningSteps, LEARN_AHEAD_MS, type ReviewSession } from './reviewSession'
 
 type QueueConfig = Pick<SettingsConfig, 'retireCards' | 'maxIntervalDays' | 'limitNewCardsPerDay'>
 
-function isNewCard(card: Card): boolean {
-  return card.state === State.New
+function byDueTime(a: Card, b: Card): number {
+  return dueTime(a) - dueTime(b)
 }
 
-/** Filters and sorts cards into the review queue based on current settings. */
-export function buildReviewQueue(cards: Card[], today: string, config: QueueConfig): Card[] {
-  let due = [...cards]
-    .filter(c => c.inReview && !c.archived && c.dueDate <= today)
-    .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+function isRetired(card: Card, config: QueueConfig): boolean {
+  return config.retireCards && card.scheduledDays >= config.maxIntervalDays
+}
 
-  if (config.retireCards) {
-    due = due.filter(c => c.interval < config.maxIntervalDays)
-  }
+function remainingNewCards(config: QueueConfig, newCardsIntroducedToday: number): number {
+  if (config.limitNewCardsPerDay === null) return Number.POSITIVE_INFINITY
+  return Math.max(0, config.limitNewCardsPerDay - newCardsIntroducedToday)
+}
 
-  if (config.limitNewCardsPerDay !== null) {
-    let newCount = 0
-    const limit = config.limitNewCardsPerDay
-    due = due.filter(c => {
-      if (!isNewCard(c)) return true
-      if (newCount < limit) { newCount++; return true }
-      return false
-    })
-  }
+/**
+ * Builds today's review session: learning steps due within the look-ahead window,
+ * then review cards due by the end of the local day (most overdue first), then new cards up to the daily limit.
+ */
+export function buildReviewQueue(
+  cards: Card[],
+  now: Date,
+  config: QueueConfig,
+  newCardsIntroducedToday: number,
+): ReviewSession {
+  const active = cards.filter(card => card.inReview && !card.archived)
+  const endOfToday = startOfNextLocalDay(now).getTime()
 
-  return due
+  const learning = active
+    .filter(card => isInLearningSteps(card) && dueTime(card) <= now.getTime() + LEARN_AHEAD_MS)
+    .sort(byDueTime)
+  const reviews = active
+    .filter(card => card.state === State.Review && dueTime(card) < endOfToday && !isRetired(card, config))
+    .sort(byDueTime)
+  const newCards = active
+    .filter(card => card.state === State.New && dueTime(card) < endOfToday)
+    .sort(byDueTime)
+    .slice(0, remainingNewCards(config, newCardsIntroducedToday))
+
+  return { main: [...reviews, ...newCards], learning }
 }
