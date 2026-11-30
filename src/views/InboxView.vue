@@ -28,8 +28,8 @@
             <p v-else class="inbox__definition">{{ currentCard.definition }}</p>
           </div>
           <AppButton v-if="!isRevealed" class="inbox__reveal-trigger" appearance="plain" @click="revealCard">
+            <wa-icon slot="start" library="outline" name="eye" />
             Show answer
-            <wa-icon slot="end" name="chevron-down" />
           </AppButton>
           <div class="inbox__card-reveal" :class="{ 'is-revealed': isRevealed }">
             <div class="inbox__card-reveal-inner">
