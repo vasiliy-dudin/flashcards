@@ -1,13 +1,13 @@
 import { Hono } from 'hono'
-import { mkdirSync, writeFileSync, rmSync, renameSync, unlinkSync, existsSync } from 'fs'
+import { mkdirSync, writeFileSync, rmSync, renameSync, existsSync } from 'fs'
 import { join, basename, resolve } from 'path'
 import { unzipSync, strFromU8 } from 'fflate'
-import { reconnectDb } from '../db/index.js'
+import { restoreDb } from '../db/index.js'
 import type { BackupManifest } from '../types/backup.js'
 
 const AUDIO_DIR = resolve(process.cwd(), 'data', 'audio')
 const AUDIO_STAGING_DIR = resolve(process.cwd(), 'data', 'audio.restore')
-const TMP_DB_PATH = resolve(process.cwd(), 'data', 'flashcards.db.restore')
+const AUDIO_PREVIOUS_DIR = resolve(process.cwd(), 'data', 'audio.previous')
 
 const MAX_RESTORE_SIZE = 500 * 1024 * 1024
 
@@ -49,9 +49,28 @@ function stageAudioFiles(audioEntries: Array<{ filename: string; bytes: Uint8Arr
   }
 }
 
+function settleLeftoverPreviousAudioDir(): void {
+  if (!existsSync(AUDIO_PREVIOUS_DIR)) return
+  // A missing audio dir means an earlier swap crashed midway; the leftover is the only copy
+  if (existsSync(AUDIO_DIR)) {
+    rmSync(AUDIO_PREVIOUS_DIR, { recursive: true, force: true })
+  } else {
+    renameSync(AUDIO_PREVIOUS_DIR, AUDIO_DIR)
+  }
+}
+
+/** Moves the staged audio into place; the old audio is deleted only after the new one is in place. */
 function swapAudioDirs(): void {
-  if (existsSync(AUDIO_DIR)) rmSync(AUDIO_DIR, { recursive: true, force: true })
-  renameSync(AUDIO_STAGING_DIR, AUDIO_DIR)
+  settleLeftoverPreviousAudioDir()
+  const hadAudioDir = existsSync(AUDIO_DIR)
+  if (hadAudioDir) renameSync(AUDIO_DIR, AUDIO_PREVIOUS_DIR)
+  try {
+    renameSync(AUDIO_STAGING_DIR, AUDIO_DIR)
+  } catch (err) {
+    if (hadAudioDir) renameSync(AUDIO_PREVIOUS_DIR, AUDIO_DIR)
+    throw err
+  }
+  rmSync(AUDIO_PREVIOUS_DIR, { recursive: true, force: true })
 }
 
 const app = new Hono()
@@ -85,13 +104,10 @@ app.post('/', async (c) => {
 
   try {
     stageAudioFiles(extracted.audioEntries)
-    writeFileSync(TMP_DB_PATH, extracted.dbBytes)
-    reconnectDb(TMP_DB_PATH)
-    if (existsSync(TMP_DB_PATH)) unlinkSync(TMP_DB_PATH)
+    restoreDb(extracted.dbBytes)
     swapAudioDirs()
   } catch (err) {
     if (existsSync(AUDIO_STAGING_DIR)) rmSync(AUDIO_STAGING_DIR, { recursive: true, force: true })
-    if (existsSync(TMP_DB_PATH)) unlinkSync(TMP_DB_PATH)
     const message = err instanceof Error ? err.message : String(err)
     console.error('[restore] Restore operation failed:', message)
     return c.json({ error: `Restore failed: ${message}` }, 500)
