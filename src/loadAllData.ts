@@ -1,4 +1,5 @@
 import { useCardsStore } from './stores/cards'
+import { useSettingsStore } from './stores/settings'
 import { useDecksStore } from './stores/decks'
 import { useTagsStore } from './stores/tags'
 import { fetchAllCards, fetchNewCardsIntroducedSince } from './api/cards'
@@ -17,7 +18,16 @@ export async function loadAllData(): Promise<void> {
   useCardsStore().setCards(cards)
   useDecksStore().setDecks(decks)
   useTagsStore().setTags(tags)
-  await loadNewCardsIntroducedToday()
+  await Promise.all([loadSharedSettings(), loadNewCardsIntroducedToday()])
+}
+
+// Cards are usable with the cached settings, so a failure here must not block loading
+async function loadSharedSettings(): Promise<void> {
+  try {
+    await useSettingsStore().loadSharedSettings()
+  } catch (err) {
+    console.error('[loadAllData] Failed to load shared settings; using the copy cached on this device:', err)
+  }
 }
 
 // Only the daily new-card limit depends on this count, so a failure must not block loading the cards

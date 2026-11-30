@@ -8,7 +8,6 @@ import {
   applyBulkReviews,
   applyReview,
   countNewCardsIntroducedSince,
-  InvalidReviewConfigError,
   resetCardProgress,
 } from '../services/reviews.js'
 import { isReviewRequest, isTimeZone } from '../services/reviewValidation.js'
@@ -156,14 +155,13 @@ app.post('/:id/review', async (c) => {
   }
   const request: unknown = typeof body === 'object' && body !== null ? { ...body, cardId: c.req.param('id') } : body
   if (!isReviewRequest(request)) {
-    return c.json({ error: 'Review must have reviewId, rating 1–4, reviewTime, config and timeZone' }, 400)
+    return c.json({ error: 'Review must have reviewId, rating 1–4, reviewTime and timeZone' }, 400)
   }
   try {
     const result = await applyReview(request)
     if (result.status === 'card-not-found') return c.json({ error: 'Card not found' }, 404)
     return c.json(result)
   } catch (err) {
-    if (err instanceof InvalidReviewConfigError) return c.json({ error: err.message }, 400)
     const message = err instanceof Error ? err.message : String(err)
     console.error('[cards] POST review failed:', request.cardId, message)
     return c.json({ error: `Review failed: ${message}` }, 500)

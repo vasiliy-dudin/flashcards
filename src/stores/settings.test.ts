@@ -1,13 +1,26 @@
-import { describe, expect, it, beforeEach } from 'vitest'
+import { describe, expect, it, beforeEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
+import { DEFAULT_SHARED_SETTINGS } from '../../shared/settings'
+import { fetchSharedSettings, saveSharedSettings } from '../api/settings'
 import { useSettingsStore } from './settings'
 import { DEFAULT_SETTINGS } from '../types'
+
+vi.mock('../api/settings', () => ({
+  fetchSharedSettings: vi.fn(),
+  saveSharedSettings: vi.fn(),
+}))
 
 const STORAGE_KEY = 'flashcards:settings'
 
 beforeEach(() => {
   localStorage.clear()
   setActivePinia(createPinia())
+  vi.mocked(fetchSharedSettings).mockReset()
+  vi.mocked(saveSharedSettings).mockReset()
+  vi.mocked(saveSharedSettings).mockImplementation(async (patch) => ({
+    settings: { ...DEFAULT_SHARED_SETTINGS, ...patch },
+    isStored: true,
+  }))
 })
 
 describe('useSettingsStore', () => {
@@ -68,5 +81,46 @@ describe('useSettingsStore', () => {
     const store = useSettingsStore()
     // aiPrompt exists in DEFAULT_SETTINGS but not in the stored object
     expect(store.settings.aiPrompt).toBe(DEFAULT_SETTINGS.aiPrompt)
+  })
+})
+
+describe('shared settings on the server', () => {
+  it('saves shared settings to the server but keeps device settings local', () => {
+    const store = useSettingsStore()
+    store.updateSettings({ limitNewCardsPerDay: 10, theme: 'dark' })
+    expect(saveSharedSettings).toHaveBeenCalledWith({ limitNewCardsPerDay: 10 })
+    store.updateSettings({ autoPlayAudio: true })
+    expect(saveSharedSettings).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports a failed save instead of hiding it', async () => {
+    vi.mocked(saveSharedSettings).mockRejectedValue(new Error('Invalid or unknown settings: maxIntervalDays'))
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const store = useSettingsStore()
+    store.updateSettings({ maxIntervalDays: 0 })
+    await vi.waitFor(() => expect(store.sharedSettingsError).toBe('Invalid or unknown settings: maxIntervalDays'))
+  })
+
+  it('takes the stored server settings and keeps device settings', async () => {
+    vi.mocked(fetchSharedSettings).mockResolvedValue({
+      settings: { ...DEFAULT_SHARED_SETTINGS, limitNewCardsPerDay: 12 },
+      isStored: true,
+    })
+    const store = useSettingsStore()
+    store.updateSettings({ theme: 'dark' })
+    await store.loadSharedSettings()
+    expect(store.settings.limitNewCardsPerDay).toBe(12)
+    expect(store.settings.theme).toBe('dark')
+    expect(saveSharedSettings).not.toHaveBeenCalled()
+  })
+
+  it('seeds the server with this device settings when nothing is stored yet', async () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ limitNewCardsPerDay: 7, theme: 'dark' }))
+    setActivePinia(createPinia())
+    vi.mocked(fetchSharedSettings).mockResolvedValue({ settings: DEFAULT_SHARED_SETTINGS, isStored: false })
+    const store = useSettingsStore()
+    await store.loadSharedSettings()
+    expect(saveSharedSettings).toHaveBeenCalledWith({ ...DEFAULT_SHARED_SETTINGS, limitNewCardsPerDay: 7 })
+    expect(store.settings.limitNewCardsPerDay).toBe(7)
   })
 })

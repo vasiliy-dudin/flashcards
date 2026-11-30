@@ -13,7 +13,9 @@ import {
   type FsrsScheduler,
   type ReviewInput,
 } from '../../shared/fsrs.js'
+import { toFsrsConfig } from '../../shared/settings.js'
 import { isLegacyReviewEntry, isReviewRequest, type LegacyReviewEntry, type ReviewRequest } from './reviewValidation.js'
+import { readSettings } from './settings.js'
 
 type CardRow = typeof cards.$inferSelect
 
@@ -25,9 +27,6 @@ export interface ReviewResult {
   card: CardRow | null
 }
 
-/** Thrown when the client's FSRS settings cannot build a scheduler; the request is invalid, not the server. */
-export class InvalidReviewConfigError extends Error {}
-
 const MS_PER_DAY = 86_400_000
 
 // One user rarely changes settings, so caching the last scheduler avoids rebuilding it per review
@@ -36,13 +35,9 @@ let cachedScheduler: { key: string; scheduler: FsrsScheduler } | null = null
 async function getScheduler(config: FsrsConfig): Promise<FsrsScheduler> {
   const key = JSON.stringify(config)
   if (cachedScheduler?.key === key) return cachedScheduler.scheduler
-  try {
-    const scheduler = await createFsrsScheduler(config)
-    cachedScheduler = { key, scheduler }
-    return scheduler
-  } catch (err) {
-    throw new InvalidReviewConfigError(`Invalid FSRS settings: ${err instanceof Error ? err.message : String(err)}`)
-  }
+  const scheduler = await createFsrsScheduler(config)
+  cachedScheduler = { key, scheduler }
+  return scheduler
 }
 
 function resolveReviewTime(reviewTime: string, now: Date): Date {
@@ -82,7 +77,7 @@ function recordReview(scheduler: FsrsScheduler, request: ReviewRequest, reviewTi
 
 /** Schedules one review on the server and logs it atomically; a re-sent review id changes nothing. */
 export async function applyReview(request: ReviewRequest, now: Date = new Date()): Promise<ReviewResult> {
-  const scheduler = await getScheduler(request.config)
+  const scheduler = await getScheduler(toFsrsConfig(readSettings().settings))
   return recordReview(scheduler, request, resolveReviewTime(request.reviewTime, now))
 }
 
@@ -135,10 +130,6 @@ async function applyBulkEntry(entry: unknown, now: Date): Promise<BulkReviewStat
     console.error('[reviews] Invalid bulk review entry:', JSON.stringify(entry))
     return 'invalid'
   } catch (err) {
-    if (err instanceof InvalidReviewConfigError) {
-      console.error('[reviews] Bulk review rejected:', err.message)
-      return 'invalid'
-    }
     console.error('[reviews] Failed to apply bulk review:', JSON.stringify(entry), err)
     return 'error'
   }

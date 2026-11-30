@@ -1,6 +1,10 @@
 <template>
   <main class="settings-view">
     <h2 class="settings-view__title">Settings</h2>
+    <p class="settings-sync-meta">Algorithm, review and AI settings are shared by all your devices.</p>
+    <p v-if="sharedSettingsError" class="settings-sync-meta settings-sync-meta--error">
+      Could not save settings: {{ sharedSettingsError }}
+    </p>
 
     <section class="settings-section">
       <h3 class="settings-section__title">Appearance</h3>
@@ -160,7 +164,7 @@
           rows="5"
           placeholder="e.g. Focus on formal British English usage. Avoid slang."
           :value="settings.aiPrompt"
-          @input="update('aiPrompt', ($event.target as HTMLInputElement).value)"
+          @change="update('aiPrompt', ($event.target as HTMLTextAreaElement).value)"
         />
       </label>
     </section>
@@ -250,7 +254,7 @@ const settingsStore = useSettingsStore()
 const cardsStore = useCardsStore()
 const decksStore = useDecksStore()
 const tagsStore = useTagsStore()
-const { settings } = storeToRefs(settingsStore)
+const { settings, sharedSettingsError } = storeToRefs(settingsStore)
 const { isOnline } = useOnline()
 
 const backupInProgress = ref(false)

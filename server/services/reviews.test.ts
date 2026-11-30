@@ -2,15 +2,15 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { eq, inArray } from 'drizzle-orm'
 import { db } from '../db/index.js'
-import { cards, reviewLogs } from '../db/schema.js'
+import { appSettings, cards, reviewLogs } from '../db/schema.js'
 import {
   applyBulkReviews,
   applyReview,
   countNewCardsIntroducedSince,
-  InvalidReviewConfigError,
   resetCardProgress,
 } from './reviews.js'
 import type { ReviewRequest } from './reviewValidation.js'
+import { saveSettings } from './settings.js'
 
 const CARD_ID = 'test-reviews-card'
 const MISSING_CARD_ID = 'test-reviews-missing-card'
@@ -19,11 +19,6 @@ const STATE_LEARNING = 1
 const STATE_REVIEW = 2
 const NOW = new Date('2026-11-30T10:00:00.000Z')
 const MS_PER_HOUR = 3_600_000
-
-const FSRS6_WEIGHTS = [
-  0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722, 0.1666, 0.796,
-  1.4835, 0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425, 0.0912, 0.0658, 0.1542,
-]
 
 let reviewCounter = 0
 
@@ -34,7 +29,6 @@ function makeRequest(overrides: Partial<ReviewRequest> = {}): ReviewRequest {
     cardId: CARD_ID,
     rating: 3,
     reviewTime: NOW.toISOString(),
-    config: { fsrsTargetRetention: 0.9, fsrsParameters: FSRS6_WEIGHTS, maxIntervalDays: 365, applyFuzzing: false },
     timeZone: 'UTC',
     ...overrides,
   }
@@ -133,12 +127,14 @@ describe('applyReview', () => {
     expect(db.select().from(reviewLogs).where(eq(reviewLogs.cardId, MISSING_CARD_ID)).all()).toHaveLength(0)
   })
 
-  it('rejects invalid FSRS settings without writing anything', async () => {
-    const cardBefore = readCard()
-    const request = makeRequest({ config: { ...makeRequest().config, fsrsParameters: [1, 2, 3] } })
-    await expect(applyReview(request, NOW)).rejects.toBeInstanceOf(InvalidReviewConfigError)
-    expect(readCard()).toEqual(cardBefore)
-    expect(readLogs()).toHaveLength(0)
+  it('schedules with the settings stored on the server', async () => {
+    await saveSettings({ maxIntervalDays: 2 })
+    try {
+      await applyReview(makeRequest({ rating: 4 }), NOW)
+      expect(readCard()?.scheduledDays).toBeLessThanOrEqual(2)
+    } finally {
+      db.delete(appSettings).run()
+    }
   })
 })
 

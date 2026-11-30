@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 
-import type { FsrsConfig, FsrsGrade } from '../../shared/fsrs'
+import type { FsrsGrade } from '../../shared/fsrs'
 import type { Card, Deck, Tag } from '../types'
 
 /** Offline review queued by app versions before server-side scheduling: it carries a client-computed schedule. */
@@ -20,7 +20,6 @@ export interface RatedPendingReview {
   cardId: string
   reviewedAt: string
   rating: FsrsGrade
-  config: FsrsConfig
   timeZone: string
 }
 

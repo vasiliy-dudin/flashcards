@@ -12,7 +12,6 @@ function toBulkEntry(review: PendingReview): Record<string, unknown> {
       cardId: review.cardId,
       rating: review.rating,
       reviewTime: review.reviewedAt,
-      config: review.config,
       timeZone: review.timeZone,
     }
   }

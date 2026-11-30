@@ -1,4 +1,5 @@
 import { index, integer, real, text, sqliteTable } from 'drizzle-orm/sqlite-core'
+import type { SharedSettings } from '../../shared/settings.js'
 
 export const cards = sqliteTable('cards', {
   id:          text('id').primaryKey(),
@@ -76,4 +77,10 @@ export const llmUsage = sqliteTable('llm_usage', {
   /** ISO date YYYY-MM-DD */
   date:         text('date').primaryKey(),
   requestCount: integer('request_count').notNull(),
+})
+
+/** Single row (id 1) holding the settings shared by all devices, as JSON merged over defaults on read. */
+export const appSettings = sqliteTable('app_settings', {
+  id:   integer('id').primaryKey(),
+  data: text('data', { mode: 'json' }).$type<Partial<SharedSettings>>().notNull(),
 })

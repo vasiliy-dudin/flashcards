@@ -1,3 +1,5 @@
+import { DEFAULT_SHARED_SETTINGS, type SharedSettings } from '../shared/settings'
+
 export interface DictionaryEntry {
   transcription: string
   meanings: string[]
@@ -65,15 +67,8 @@ export type TableColumnId = 'word' | 'translation' | 'transcription' | 'tags' | 
 
 export const ALL_TABLE_COLUMNS: TableColumnId[] = ['word', 'translation', 'transcription', 'tags', 'interval', 'dueDate', 'createdAt']
 
-export interface SettingsConfig {
-  maxIntervalDays: number
-  applyFuzzing: boolean
-  retireCards: boolean
-  reviewInReverse: boolean
-  /** null means unlimited */
-  limitNewCardsPerDay: number | null
-  /** Custom instruction prepended to the AI prompt when generating card content */
-  aiPrompt: string
+/** Settings kept on this device only: presentation preferences that may differ between phone and laptop. */
+export interface DeviceSettings {
   /** Show card definitions (translations) in grid/table card views */
   showTranslation: boolean
   /** UI color scheme */
@@ -82,30 +77,15 @@ export interface SettingsConfig {
   enabledTableColumns: TableColumnId[]
   /** Automatically play audio when a card is revealed during review */
   autoPlayAudio: boolean
-  /** Target recall probability at each review (0–1) */
-  fsrsTargetRetention: number
-  /** FSRS parameter vector w (21 values) */
-  fsrsParameters: number[]
 }
 
-export const DEFAULT_SETTINGS: SettingsConfig = {
-  maxIntervalDays: 365,
-  applyFuzzing: true,
-  retireCards: true,
-  reviewInReverse: false,
-  limitNewCardsPerDay: 5,
-  aiPrompt: '',
+export type SettingsConfig = SharedSettings & DeviceSettings
+
+const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   showTranslation: true,
   theme: 'light',
   enabledTableColumns: [...ALL_TABLE_COLUMNS],
   autoPlayAudio: false,
-  fsrsTargetRetention: 0.9,
-  fsrsParameters: [
-    0.212, 1.2931, 2.3065, 8.2956,
-    6.4133, 0.8334, 3.0194, 0.001,
-    1.8722, 0.1666, 0.796, 1.4835,
-    0.0614, 0.2629, 1.6483, 0.6014,
-    1.8729, 0.5425, 0.0912, 0.0658,
-    0.1542,
-  ],
 }
+
+export const DEFAULT_SETTINGS: SettingsConfig = { ...DEFAULT_SHARED_SETTINGS, ...DEFAULT_DEVICE_SETTINGS }

@@ -99,7 +99,6 @@ function makeRatedReview(id: string): RatedPendingReview {
     cardId: 'card-1',
     reviewedAt: '2026-05-30T10:00:00Z',
     rating: 3,
-    config: { fsrsTargetRetention: 0.9, fsrsParameters: [], maxIntervalDays: 365, applyFuzzing: true },
     timeZone: 'UTC',
   }
 }

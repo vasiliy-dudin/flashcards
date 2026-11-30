@@ -4,10 +4,8 @@ import 'fake-indexeddb/auto'
 import { addPendingReview, db, loadPendingReviews, type LegacyPendingReview, type RatedPendingReview } from './offline-store'
 import { flushPendingReviews } from './review-flush'
 
-const CONFIG = { fsrsTargetRetention: 0.9, fsrsParameters: [0.2, 1.3], maxIntervalDays: 365, applyFuzzing: true }
-
 function makeRatedReview(id: string, reviewedAt = '2026-11-30T10:00:00.000Z'): RatedPendingReview {
-  return { id, cardId: `card-${id}`, reviewedAt, rating: 3, config: CONFIG, timeZone: 'Europe/Moscow' }
+  return { id, cardId: `card-${id}`, reviewedAt, rating: 3, timeZone: 'Europe/Moscow' }
 }
 
 const LEGACY_REVIEW: LegacyPendingReview = {
@@ -52,8 +50,7 @@ describe('flushPendingReviews', () => {
     await flushPendingReviews()
     expect(sentReviews(fetchMock)).toEqual(expect.arrayContaining([
       {
-        reviewId: 'r1', cardId: 'card-r1', rating: 3, reviewTime: '2026-11-30T10:00:00.000Z',
-        config: CONFIG, timeZone: 'Europe/Moscow',
+        reviewId: 'r1', cardId: 'card-r1', rating: 3, reviewTime: '2026-11-30T10:00:00.000Z', timeZone: 'Europe/Moscow',
       },
       { id: 'card-legacy', interval: 5, dueDate: '2026-12-05', stability: 4.2 },
     ]))

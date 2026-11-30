@@ -1,15 +1,14 @@
-import type { FsrsConfig, FsrsGrade } from '../../shared/fsrs.js'
+import type { FsrsGrade } from '../../shared/fsrs.js'
 
 const MIN_GRADE = 1
 const MAX_GRADE = 4
 
-/** A review sent by the client: only the rating and time, the server computes the schedule. */
+/** A review sent by the client: only the rating and time; the server schedules it with its stored settings. */
 export interface ReviewRequest {
   reviewId: string
   cardId: string
   rating: FsrsGrade
   reviewTime: string
-  config: FsrsConfig
   timeZone: string
 }
 
@@ -50,16 +49,6 @@ export function isTimeZone(value: unknown): value is string {
   }
 }
 
-/** Returns true when the value has the shape of FSRS scheduler settings; ts-fsrs validates the weights themselves. */
-export function isFsrsConfig(value: unknown): value is FsrsConfig {
-  if (!isRecord(value)) return false
-  return isFiniteNumber(value.fsrsTargetRetention)
-    && Array.isArray(value.fsrsParameters)
-    && value.fsrsParameters.every(isFiniteNumber)
-    && isFiniteNumber(value.maxIntervalDays)
-    && typeof value.applyFuzzing === 'boolean'
-}
-
 /** Returns true when the value is a well-formed review request. */
 export function isReviewRequest(value: unknown): value is ReviewRequest {
   if (!isRecord(value)) return false
@@ -67,7 +56,6 @@ export function isReviewRequest(value: unknown): value is ReviewRequest {
     && typeof value.cardId === 'string'
     && isGrade(value.rating)
     && isIsoTimestamp(value.reviewTime)
-    && isFsrsConfig(value.config)
     && isTimeZone(value.timeZone)
 }
 

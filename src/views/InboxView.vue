@@ -268,7 +268,6 @@ async function saveReviewOffline(card: Card, request: ReviewRequest): Promise<Ca
       cardId: card.id,
       reviewedAt: request.reviewTime,
       rating: request.rating,
-      config: request.config,
       timeZone: request.timeZone,
     })
     return schedule
@@ -283,7 +282,7 @@ async function submitReview(grade: FsrsGrade): Promise<void> {
   const card = currentCard.value
   if (!card) return
   persistError.value = ''
-  const request = createReviewRequest(grade, settingsStore.settings, new Date())
+  const request = createReviewRequest(grade, new Date())
   const saved = isOnline.value ? await saveReviewOnline(card, request) : await saveReviewOffline(card, request)
   if (!saved) return
   cardsStore.updateCard(card.id, saved)

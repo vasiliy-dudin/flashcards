@@ -15,6 +15,7 @@ import audioBackfill from './routes/audio-backfill.js'
 import authRoute from './routes/auth.js'
 import backupRoute from './routes/backup.js'
 import restoreRoute from './routes/restore.js'
+import settingsRoute from './routes/settings.js'
 
 const PORT = 3030
 const ENCRYPTION_KEY_LENGTH = 32
@@ -75,6 +76,7 @@ app.route('/api/generate-audio', generateAudio)
 app.route('/api/audio/backfill', audioBackfill)
 app.route('/api/backup', backupRoute)
 app.route('/api/restore', restoreRoute)
+app.route('/api/settings', settingsRoute)
 
 if (process.env.NODE_ENV !== 'production') {
   seedDevData()

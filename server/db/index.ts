@@ -50,6 +50,10 @@ function applyStartupPatches(connection: Database.Database): void {
     console.log('[db] Created llm_usage table via startup patch')
   }
 
+  connection.prepare(
+    'CREATE TABLE IF NOT EXISTS app_settings (id INTEGER PRIMARY KEY NOT NULL, data TEXT NOT NULL)',
+  ).run()
+
   // Must run after the patches above: it reads the stability column they add
   applyFsrsStateMigration(connection)
 }
