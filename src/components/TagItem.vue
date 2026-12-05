@@ -55,12 +55,15 @@ function onSelect(event: Event): void {
 </script>
 
 <style lang="scss" scoped>
+// Columns: icon, name, actions, count. The link spans the whole row and shares these columns,
+// so the actions sit between the name and the count without covering either.
 .tag-item {
-  position: relative;
-  display: flex;
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
   align-items: center;
+  column-gap: var(--wa-space-xs);
 
-  // Actions replace the count while the row is hovered or focused, and while their menu is open.
+  // Actions show while the row is hovered or focused, and while their menu is open.
   // The wrapper carries this because wa-dropdown's own host is display: contents.
   &:hover,
   &:focus-within,
@@ -69,20 +72,23 @@ function onSelect(event: Event): void {
       opacity: 1;
       pointer-events: auto;
     }
-
-    .tag-item__count {
-      visibility: hidden;
-    }
   }
 }
 
 .tag-item__link {
-  flex: 1;
+  grid-column: 1 / -1;
+  grid-row: 1;
+  display: grid;
+  grid-template-columns: subgrid;
+}
+
+.tag-item__count {
+  grid-column: 4;
 }
 
 .tag-item__actions {
-  position: absolute;
-  right: var(--wa-space-xs);
+  grid-column: 3;
+  grid-row: 1;
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--wa-transition-normal) var(--wa-transition-easing);

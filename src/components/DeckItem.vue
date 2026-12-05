@@ -43,12 +43,15 @@ function onSelect(event: Event): void {
 </script>
 
 <style lang="scss" scoped>
+// Columns: icon, name, actions, count. The link spans the whole row and shares these columns,
+// so the actions sit between the name and the count without covering either.
 .deck-item {
-  position: relative;
-  display: flex;
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
   align-items: center;
+  column-gap: var(--wa-space-xs);
 
-  // Actions replace the count while the row is hovered or focused, and while their menu is open.
+  // Actions show while the row is hovered or focused, and while their menu is open.
   // The wrapper carries this because wa-dropdown's own host is display: contents.
   &:hover,
   &:focus-within,
@@ -57,18 +60,15 @@ function onSelect(event: Event): void {
       opacity: 1;
       pointer-events: auto;
     }
-
-    .deck-item__count {
-      visibility: hidden;
-    }
   }
 }
 
 .deck-item__link {
-  flex: 1;
-  display: flex;
+  grid-column: 1 / -1;
+  grid-row: 1;
+  display: grid;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: var(--wa-space-xs);
   padding: var(--wa-space-xs) var(--wa-space-m);
   font-size: var(--wa-font-size-s);
   color: var(--wa-color-text-normal);
@@ -86,12 +86,12 @@ function onSelect(event: Event): void {
 }
 
 .deck-item__count {
-  margin-left: auto;
+  grid-column: 4;
 }
 
 .deck-item__actions {
-  position: absolute;
-  right: var(--wa-space-xs);
+  grid-column: 3;
+  grid-row: 1;
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--wa-transition-normal) var(--wa-transition-easing);
