@@ -1,3 +1,4 @@
+import type { WordCategory } from '../shared/categories'
 import { DEFAULT_SHARED_SETTINGS, type SharedSettings } from '../shared/settings'
 
 export interface DictionaryEntry {
@@ -16,6 +17,10 @@ export interface Card {
   deckId: string
   /** Full tag paths, e.g. ["grammar/tense/past", "phrasal-verbs"] */
   tags: string[]
+  /** Set by the server: rules on creation, then AI classification or a manual edit; [] only for very old cached cards */
+  categories: WordCategory[]
+  /** ISO timestamp of the last AI classification or manual category edit; null = not classified yet */
+  classifiedAt: string | null
   /** Review interval in days */
   interval: number
   /** ISO date string YYYY-MM-DD */
@@ -64,9 +69,14 @@ export type SortKey = 'createdAt' | 'word' | 'dueDate' | 'interval'
 export type SortDir = 'asc' | 'desc'
 export type SortValue = `${SortKey}:${SortDir}`
 
-export type TableColumnId = 'word' | 'translation' | 'transcription' | 'tags' | 'interval' | 'dueDate' | 'createdAt'
+export type TableColumnId =
+  'word' | 'translation' | 'transcription' | 'tags' | 'categories' | 'interval' | 'dueDate' | 'createdAt'
 
-export const ALL_TABLE_COLUMNS: TableColumnId[] = ['word', 'translation', 'transcription', 'tags', 'interval', 'dueDate', 'createdAt']
+export const ALL_TABLE_COLUMNS: TableColumnId[] =
+  ['word', 'translation', 'transcription', 'tags', 'categories', 'interval', 'dueDate', 'createdAt']
+
+// Categories start hidden: the table is wide already, and tags carry most of the same signal
+const DEFAULT_TABLE_COLUMNS: TableColumnId[] = ALL_TABLE_COLUMNS.filter(id => id !== 'categories')
 
 /** Settings kept on this device only: presentation preferences that may differ between phone and laptop. */
 export interface DeviceSettings {
@@ -85,7 +95,7 @@ export type SettingsConfig = SharedSettings & DeviceSettings
 const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   showTranslation: true,
   theme: 'light',
-  enabledTableColumns: [...ALL_TABLE_COLUMNS],
+  enabledTableColumns: [...DEFAULT_TABLE_COLUMNS],
   autoPlayAudio: false,
 }
 

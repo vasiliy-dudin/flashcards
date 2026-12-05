@@ -6,6 +6,9 @@ import type { Card } from '../types'
 export const useCardsStore = defineStore('cards', () => {
   const cards = ref<Card[]>([])
   const pendingGenerationIds = ref<Set<string>>(new Set())
+  const pendingClassificationIds = ref<Set<string>>(new Set())
+  /** Why the last classification of a card failed; cleared when it is classified again */
+  const classificationErrors = ref<Map<string, string>>(new Map())
   // Keyed by local day so yesterday's count stops applying after midnight without a reload
   const newIntroduced = ref<{ day: string; count: number }>({ day: '', count: 0 })
 
@@ -53,9 +56,33 @@ export const useCardsStore = defineStore('cards', () => {
     pendingGenerationIds.value.delete(id)
   }
 
+  /** Returns what AI is doing with the card, for its progress indicator, or null when nothing. */
+  function aiActivityLabel(id: string): string | null {
+    if (pendingGenerationIds.value.has(id)) return 'Generating AI data'
+    if (pendingClassificationIds.value.has(id)) return 'Classifying'
+    return null
+  }
+
+  function startClassifying(id: string): void {
+    pendingClassificationIds.value.add(id)
+    classificationErrors.value.delete(id)
+  }
+
+  function stopClassifying(id: string, error?: string): void {
+    pendingClassificationIds.value.delete(id)
+    if (error) classificationErrors.value.set(id, error)
+  }
+
+  /** Forgets a failed classification, e.g. once the user has set the categories by hand. */
+  function clearClassificationError(id: string): void {
+    classificationErrors.value.delete(id)
+  }
+
   return {
     cards,
     pendingGenerationIds,
+    pendingClassificationIds,
+    classificationErrors,
     setCards,
     addCard,
     removeCard,
@@ -63,6 +90,10 @@ export const useCardsStore = defineStore('cards', () => {
     getCardById,
     startGenerating,
     stopGenerating,
+    aiActivityLabel,
+    startClassifying,
+    stopClassifying,
+    clearClassificationError,
     newCardsIntroducedToday,
     setNewCardsIntroducedToday,
     recordNewCardIntroduced,

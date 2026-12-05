@@ -34,6 +34,9 @@
       <wa-dropdown-item v-if="!card.aiExample" :value="MENU_ACTION.generateContent" :disabled="isUpdating">
         Generate AI data
       </wa-dropdown-item>
+      <wa-dropdown-item :value="MENU_ACTION.classify" :disabled="isClassifying">
+        {{ card.classifiedAt ? 'Reclassify with AI' : 'Classify with AI' }}
+      </wa-dropdown-item>
       <wa-divider />
       <wa-dropdown-item :value="MENU_ACTION.delete" variant="danger" :disabled="isUpdating">Delete</wa-dropdown-item>
     </template>
@@ -41,7 +44,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import WaDropdown from '@awesome.me/webawesome/dist/components/dropdown/dropdown.js'
 import WaDropdownItem from '@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js'
 import { WaSelectEvent } from '@awesome.me/webawesome/dist/events/select.js'
@@ -52,6 +55,7 @@ import {
   generateContent as generateContentApi,
   resetProgress as resetProgressApi,
 } from '../api/cards'
+import { classifyCard } from '../lib/card-classification'
 import { useCardsStore } from '../stores/cards'
 import { useTagsStore } from '../stores/tags'
 import { useSettingsStore } from '../stores/settings'
@@ -62,6 +66,7 @@ const MENU_ACTION = {
   resetProgress: 'reset-progress',
   toggleArchive: 'toggle-archive',
   generateContent: 'generate-content',
+  classify: 'classify',
   delete: 'delete',
   cancelDelete: 'cancel-delete',
   confirmDelete: 'confirm-delete',
@@ -88,6 +93,7 @@ const showDeleteConfirm = ref(false)
 const isUpdating = ref(false)
 const isDeleting = ref(false)
 const dropdownEl = ref<WaDropdown | null>(null)
+const isClassifying = computed<boolean>(() => cardsStore.pendingClassificationIds.has(card.id))
 
 function closeMenu(): void {
   if (dropdownEl.value) dropdownEl.value.open = false
@@ -113,6 +119,9 @@ function onSelect(event: Event): void {
       return
     case MENU_ACTION.generateContent:
       void onGenerateContent()
+      return
+    case MENU_ACTION.classify:
+      void onClassify()
       return
     case MENU_ACTION.delete:
       event.preventDefault()
@@ -186,6 +195,12 @@ async function onGenerateContent(): Promise<void> {
     cardsStore.stopGenerating(card.id)
     isUpdating.value = false
   }
+}
+
+// An explicit request, so it also reclassifies a classified or manually edited card. It only updates the
+// store: the reply comes seconds later, when an 'updated' event could replace a card the user moved on from.
+async function onClassify(): Promise<void> {
+  await classifyCard(card.id, true)
 }
 
 async function handleDelete(): Promise<void> {

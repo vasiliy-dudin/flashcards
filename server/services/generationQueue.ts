@@ -1,25 +1,13 @@
 import { getLlmLimits } from '../config/llmLimits.js'
-import { createLlmProvider, LlmHttpError } from './llm.js'
+import { createLlmProvider } from './llm.js'
 import type { LlmProvider, LlmResponse } from './llm.js'
-import { rateLimiter } from './rateLimiter.js'
-import { incrementAndCheck } from './llmUsageTracker.js'
-import { retryWithBackoff } from './retryWithBackoff.js'
-
-// Free-tier Gemini models return 503 under load for tens of seconds; 5 attempts with
-// exponential backoff (~30s total) ride that out instead of saving an empty card.
-const MAX_RETRY_ATTEMPTS = 5
-const RATE_LIMIT_STATUS = 429
-const SERVER_ERROR_STATUS_THRESHOLD = 500
+import { callLlmWithLimits } from './llmCall.js'
 
 interface PendingRequest {
   word: string
   customPrompt?: string
   resolve: (value: LlmResponse) => void
   reject: (reason: unknown) => void
-}
-
-function isRetryableLlmError(error: unknown): boolean {
-  return error instanceof LlmHttpError && (error.status === RATE_LIMIT_STATUS || error.status >= SERVER_ERROR_STATUS_THRESHOLD)
 }
 
 function normalizeWordKey(word: string): string {
@@ -82,19 +70,7 @@ export class GenerationQueue {
       const words = group.map((item) => item.word)
       const customPrompt = group[0].customPrompt
       const provider = this.createProvider()
-      const results = await retryWithBackoff(
-        async () => {
-          // Rate-limit and daily-cap gates must run on every attempt, not just the first —
-          // a retry is still a real upstream request and must count against both limits.
-          await rateLimiter.acquire()
-          const { allowed } = incrementAndCheck()
-          if (!allowed) {
-            throw new Error('Daily generation limit reached')
-          }
-          return provider.generateCardContentBatch(words, customPrompt)
-        },
-        { maxAttempts: MAX_RETRY_ATTEMPTS, isRetryable: isRetryableLlmError },
-      )
+      const results = await callLlmWithLimits(() => provider.generateCardContentBatch(words, customPrompt))
       const normalizedResults = new Map(
         [...results.entries()].map(([word, response]) => [normalizeWordKey(word), response] as const),
       )

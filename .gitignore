@@ -7,4 +7,3 @@ public/audio/
 
 # Runtime data (DB, audio, secrets) — lives on each instance
 data/
-!data/.env.example

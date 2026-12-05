@@ -48,8 +48,13 @@ export async function saveCards(cards: Card[]): Promise<void> {
   await db.cards.bulkPut(cards)
 }
 
+/** A card as an older app version may have cached it, before categories existed. */
+type CachedCard = Omit<Card, 'categories' | 'classifiedAt'> & Partial<Pick<Card, 'categories' | 'classifiedAt'>>
+
+/** Returns the cached cards; ones cached before categories existed get none, until the next download. */
 export async function loadCards(): Promise<Card[]> {
-  return db.cards.toArray()
+  const cached: CachedCard[] = await db.cards.toArray()
+  return cached.map(card => ({ ...card, categories: card.categories ?? [], classifiedAt: card.classifiedAt ?? null }))
 }
 
 export async function saveDecks(decks: Deck[]): Promise<void> {

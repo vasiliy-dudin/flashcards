@@ -7,6 +7,7 @@ import type { Session } from 'hono-sessions'
 import './db/index.js'
 import { seedDevData } from './db/seed.js'
 import cardsRoute from './routes/cards.js'
+import classifyCardsRoute from './routes/classify-cards.js'
 import decksRoute from './routes/decks.js'
 import tagsRoute from './routes/tags.js'
 import generateCardContent from './routes/generate-card-content.js'
@@ -68,6 +69,7 @@ app.use('/api/*', async (c, next) => {
   return next()
 })
 
+app.route('/api/cards/classify', classifyCardsRoute)
 app.route('/api/cards', cardsRoute)
 app.route('/api/decks', decksRoute)
 app.route('/api/tags', tagsRoute)

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'url'
 import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
+import { applyCategoriesMigration } from './categories-migration.js'
 import { recoverInterruptedRestore, removeDatabaseFiles, removeSidecarFiles } from './database-files.js'
 import { applyFsrsStateMigration } from './fsrs-migration.js'
 import * as schema from './schema.js'
@@ -39,6 +40,7 @@ function applyStartupPatches(connection: Database.Database): void {
     connection.prepare("ALTER TABLE cards ADD COLUMN category TEXT NOT NULL DEFAULT 'General'").run()
     console.log('[db] Applied category column via startup patch')
   }
+  applyCategoriesMigration(connection)
 
   const llmUsageTable = connection.prepare(
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'llm_usage'",

@@ -26,6 +26,8 @@ const MOCK_CARD: Card = {
   audioUrl: '/audio/serendipity.mp3',
   deckId: 'deck-1',
   tags: [],
+  categories: [],
+  classifiedAt: null,
   interval: 1,
   dueDate: '2026-06-01',
   createdAt: '2026-05-30',
@@ -72,6 +74,16 @@ describe('cards', () => {
     const result = await loadCards()
     expect(result).toHaveLength(1)
     expect(result[0].interval).toBe(5)
+  })
+
+  it('gives cards cached before categories existed no categories and no classification', async () => {
+    const { categories: _categories, classifiedAt: _classifiedAt, ...olderCard } = MOCK_CARD
+    await db.cards.put(olderCard as Card)
+
+    const [result] = await loadCards()
+
+    expect(result.categories).toEqual([])
+    expect(result.classifiedAt).toBeNull()
   })
 })
 

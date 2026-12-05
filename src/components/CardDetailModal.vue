@@ -57,6 +57,15 @@
       <wa-callout v-else-if="regenerateExampleError" variant="danger" size="s">{{ regenerateExampleError }}</wa-callout>
 
       <!-- Metadata stays last -->
+      <section v-if="hasCategorySection" class="card-detail__section">
+        <h3 class="section-label card-detail__section-title">Categories</h3>
+        <div v-if="card.categories.length > 0" class="card-detail__tags">
+          <CategoryBadges :categories="card.categories" />
+        </div>
+        <p v-if="classificationNote" class="card-detail__note">{{ classificationNote }}</p>
+        <wa-callout v-if="classificationError" variant="warning" size="s">{{ classificationError }}</wa-callout>
+      </section>
+
       <section v-if="card.tags.length > 0" class="card-detail__section">
         <h3 class="section-label card-detail__section-title">Tags</h3>
         <div class="card-detail__tags">
@@ -84,7 +93,6 @@
           :card="card"
           :show-edit="false"
           @deleted="dialog?.close()"
-          @updated="emit('card-updated', $event)"
         />
       </div>
     </template>
@@ -92,7 +100,7 @@
     <CardEditModal
       v-if="showEditModal"
       :card="card"
-      @saved="onCardSaved"
+      @saved="showEditModal = false"
       @close="showEditModal = false"
     />
   </AppDialog>
@@ -108,13 +116,13 @@ import { useCardsStore } from '../stores/cards'
 import { useSettingsStore } from '../stores/settings'
 import CardEditModal from './CardEditModal.vue'
 import CardActionMenu from './CardActionMenu.vue'
+import CategoryBadges from './CategoryBadges.vue'
 import AppButton from './AppButton.vue'
 import AppDialog from './AppDialog.vue'
 
 const props = defineProps<{ modelValue: boolean; card: Card }>()
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
-  'card-updated': [card: Card]
 }>()
 
 const cardsStore = useCardsStore()
@@ -123,6 +131,19 @@ const dialog = useTemplateRef<InstanceType<typeof AppDialog>>('dialog')
 const showEditModal = ref(false)
 const isRegeneratingExample = ref(false)
 const regenerateExampleError = ref('')
+
+const classificationError = computed<string | undefined>(() => cardsStore.classificationErrors.get(props.card.id))
+
+/** Says that AI is working on the categories, or has not yet, so rule-only categories are not taken as final. */
+const classificationNote = computed<string>(() => {
+  if (cardsStore.pendingClassificationIds.has(props.card.id)) return 'Classifying with AI…'
+  if (props.card.classifiedAt === null && !classificationError.value) return 'Set by rules only; AI has not classified this card yet.'
+  return ''
+})
+
+const hasCategorySection = computed<boolean>(() =>
+  props.card.categories.length > 0 || classificationNote.value !== '' || classificationError.value !== undefined,
+)
 
 const aiExampleParts = computed(() => splitHighlight(props.card.aiExample, props.card.word))
 
@@ -133,6 +154,7 @@ const hasContentBelowTranslation = computed<boolean>(() =>
   props.card.dictionary.transcription !== '' ||
   props.card.aiExample !== '' ||
   props.card.tags.length > 0 ||
+  hasCategorySection.value ||
   regenerateExampleError.value !== ''
 )
 
@@ -146,7 +168,7 @@ async function handleRegenerateExample(): Promise<void> {
     const updated = props.card.aiExample
       ? await regenerateExample(props.card.id, customPrompt)
       : await generateContent(props.card.id, customPrompt)
-    emit('card-updated', updated)
+    cardsStore.updateCard(updated.id, { dictionary: updated.dictionary, aiExample: updated.aiExample })
   } catch (err) {
     regenerateExampleError.value = err instanceof Error ? err.message : 'Failed to regenerate example.'
     console.error('[CardDetailModal] regenerateExample failed:', props.card.id, err)
@@ -163,10 +185,6 @@ function playAudio(): void {
   })
 }
 
-function onCardSaved(updated: Card): void {
-  showEditModal.value = false
-  emit('card-updated', updated)
-}
 </script>
 
 <style lang="scss" scoped>
@@ -248,6 +266,11 @@ function onCardSaved(updated: Card): void {
   display: flex;
   flex-wrap: wrap;
   gap: var(--wa-space-2xs);
+}
+
+.card-detail__note {
+  font-size: var(--wa-font-size-s);
+  color: var(--wa-color-text-quiet);
 }
 
 .card-detail__meta {

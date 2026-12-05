@@ -18,12 +18,14 @@
 
     <footer class="card-item__footer">
       <div class="card-item__tags">
+        <CategoryBadges :categories="card.categories" hide-default />
         <wa-tag v-for="tag in card.tags" :key="tag" size="s" pill>{{ leafSegment(tag) }}</wa-tag>
       </div>
       <div class="card-item__footer-actions" @click.stop>
-        <span v-if="isGenerating" class="card-item__spinner" role="status">
+        <ClassificationWarning :card-id="card.id" />
+        <span v-if="aiActivity" class="card-item__spinner" role="status">
           <wa-spinner />
-          <span class="wa-visually-hidden">Generating AI data</span>
+          <span class="wa-visually-hidden">{{ aiActivity }}</span>
         </span>
         <AppButton
           v-else
@@ -54,6 +56,8 @@ import { useSettingsStore } from '../stores/settings'
 import { useCardsStore } from '../stores/cards'
 import AppButton from './AppButton.vue'
 import CardActionMenu from './CardActionMenu.vue'
+import CategoryBadges from './CategoryBadges.vue'
+import ClassificationWarning from './ClassificationWarning.vue'
 import CardEditModal from './CardEditModal.vue'
 
 interface DueBadge {
@@ -68,7 +72,7 @@ const settingsStore = useSettingsStore()
 const cardsStore = useCardsStore()
 const showEditModal = ref(false)
 
-const isGenerating = computed<boolean>(() => cardsStore.pendingGenerationIds.has(card.id))
+const aiActivity = computed<string | null>(() => cardsStore.aiActivityLabel(card.id))
 
 function leafSegment(tagPath: string): string {
   return tagPath.split('/').at(-1) ?? tagPath

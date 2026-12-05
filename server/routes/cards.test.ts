@@ -291,6 +291,57 @@ describe('POST /api/cards', () => {
     expect(json.dueAt).not.toBeNull()
     expect(json.state).toBe(0)
   })
+
+  it('sets categories from the rules and ignores categories sent by the client', async () => {
+    const res = await postJson('/', {
+      id: REVIEW_CARD_ID, word: 'pass out', definition: 'потерять сознание', examples: [],
+      dictionary: { transcription: '', meanings: [] }, aiExample: '', deckId: 'test-deck', tags: [],
+      interval: 1, dueDate: '2026-11-30', createdAt: '2026-11-30', inReview: false, archived: false,
+      categories: ['Formal'], classifiedAt: '2026-11-30T10:00:00.000Z',
+    })
+    expect(res.status).toBe(201)
+    const json = await res.json() as typeof cards.$inferSelect
+    expect(json.categories).toEqual(['Phrasal Verbs'])
+    expect(json.classifiedAt).toBeNull()
+  })
+})
+
+describe('PUT /api/cards/:id', () => {
+  beforeEach(() => {
+    db.delete(cards).where(eq(cards.id, TEST_CARD_ID)).run()
+  })
+
+  afterEach(() => {
+    db.delete(cards).where(eq(cards.id, TEST_CARD_ID)).run()
+  })
+
+  async function putJson(body: unknown): Promise<typeof cards.$inferSelect> {
+    const res = await app.request(`/${TEST_CARD_ID}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    expect(res.status).toBe(200)
+    return await res.json() as typeof cards.$inferSelect
+  }
+
+  it('normalizes manually edited categories and marks the card classified', async () => {
+    insertTestCard({ categories: ['General'] })
+
+    const json = await putJson({ categories: ['General', 'Informal', 'Slang'] })
+
+    expect(json.categories).toEqual(['Informal'])
+    expect(json.classifiedAt).not.toBeNull()
+  })
+
+  it('leaves categories and classifiedAt alone when the patch has no categories', async () => {
+    insertTestCard({ categories: ['Phrasal Verbs'] })
+
+    const json = await putJson({ inReview: true })
+
+    expect(json.categories).toEqual(['Phrasal Verbs'])
+    expect(json.classifiedAt).toBeNull()
+  })
 })
 
 describe('POST /api/cards/:id/reset-progress', () => {

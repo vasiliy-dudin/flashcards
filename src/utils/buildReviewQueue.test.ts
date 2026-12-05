@@ -29,6 +29,8 @@ function makeCard(overrides: Partial<Card> & { id: string }): Card {
     audioUrl: null,
     deckId: 'd1',
     tags: [],
+    categories: [],
+    classifiedAt: null,
     interval: 10,
     dueDate: '2026-04-08',
     createdAt: '2026-01-01',

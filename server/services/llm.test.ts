@@ -157,6 +157,84 @@ describe('GeminiProvider.generateCardContentBatch', () => {
   })
 })
 
+const CLASSIFY_ITEMS = [
+  { index: 1, word: 'rifle through', definition: 'копаться в...', currentTags: [] },
+  { index: 2, word: 'loaded', definition: 'богатый (сленг)', currentTags: ['Money'] },
+]
+
+const CLASSIFY_RESULT = [
+  { index: 1, isPhrasalVerb: true, isIdiomOrExpression: false, register: 'neutral', tags: ['People'] },
+  { index: 2, isPhrasalVerb: false, isIdiomOrExpression: false, register: 'informal', tags: [] },
+]
+
+function mockGeminiText(text: string): void {
+  vi.mocked(fetch).mockResolvedValueOnce({
+    ok: true,
+    json: async () => ({ candidates: [{ content: { parts: [{ text }] } }] }),
+  } as Response)
+}
+
+describe('GeminiProvider.classifyCardsBatch', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn())
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('returns the parsed results in one request', async () => {
+    mockGeminiText(JSON.stringify(CLASSIFY_RESULT))
+
+    const result = await new GeminiProvider('test-key').classifyCardsBatch(CLASSIFY_ITEMS, ['Money', 'People'])
+
+    expect(result).toEqual(CLASSIFY_RESULT)
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends the translations and the existing tags in the prompt', async () => {
+    mockGeminiText(JSON.stringify(CLASSIFY_RESULT))
+
+    await new GeminiProvider('test-key').classifyCardsBatch(CLASSIFY_ITEMS, ['Money', 'People'])
+
+    const body = JSON.parse(vi.mocked(fetch).mock.calls[0][1]?.body as string) as {
+      contents: Array<{ parts: Array<{ text: string }> }>
+    }
+    const prompt = body.contents[0].parts[0].text
+    expect(prompt).toContain('богатый (сленг)')
+    expect(prompt).toContain('Existing tags: Money, People')
+  })
+
+  it('asks for deterministic output, unlike dictionary generation', async () => {
+    mockGeminiText(JSON.stringify(CLASSIFY_RESULT))
+    vi.mocked(fetch).mockResolvedValueOnce({ ok: true, json: async () => MOCK_GEMINI_RESPONSE } as Response)
+    const provider = new GeminiProvider('test-key')
+
+    await provider.classifyCardsBatch(CLASSIFY_ITEMS, [])
+    await provider.generateCardContent(MOCK_WORD)
+
+    const configs = vi.mocked(fetch).mock.calls.map(
+      ([, init]) => (JSON.parse(init?.body as string) as { generationConfig: Record<string, unknown> }).generationConfig,
+    )
+    expect(configs[0].temperature).toBe(0)
+    expect(configs[1]).not.toHaveProperty('temperature')
+  })
+
+  it('throws when the result has the wrong shape', async () => {
+    mockGeminiText(JSON.stringify([{ index: 1, register: 'very formal', tags: [] }]))
+
+    await expect(new GeminiProvider('test-key').classifyCardsBatch(CLASSIFY_ITEMS, []))
+      .rejects.toThrow('Unexpected classification response shape')
+  })
+
+  it('throws LlmHttpError on a non-ok response', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce({ ok: false, status: 429, statusText: 'Too Many Requests' } as Response)
+
+    await expect(new GeminiProvider('test-key').classifyCardsBatch(CLASSIFY_ITEMS, []))
+      .rejects.toBeInstanceOf(LlmHttpError)
+  })
+})
+
 describe('createLlmProvider', () => {
   const ORIGINAL_ENV = { ...process.env }
 
@@ -179,6 +257,39 @@ describe('createLlmProvider', () => {
     process.env.GEMINI_MODEL = 'gemma-4-31b-it'
 
     await createLlmProvider().generateCardContent(MOCK_WORD)
+
+    expect(fetch).toHaveBeenCalledWith(expect.stringContaining('gemma-4-31b-it:generateContent'), expect.anything())
+  })
+
+  it('classifies with GEMINI_CLASSIFY_MODEL and generates dictionary entries with GEMINI_MODEL', async () => {
+    process.env.GEMINI_API_KEY = 'test-key'
+    process.env.GEMINI_MODEL = 'gemini-flash-lite-latest'
+    process.env.GEMINI_CLASSIFY_MODEL = 'gemini-flash-latest'
+    vi.mocked(fetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(CLASSIFY_RESULT) }] } }] }),
+    } as Response)
+    const provider = createLlmProvider()
+
+    await provider.classifyCardsBatch(CLASSIFY_ITEMS, [])
+    await provider.generateCardContent(MOCK_WORD)
+
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual([
+      expect.stringContaining('/gemini-flash-latest:generateContent'),
+      expect.stringContaining('/gemini-flash-lite-latest:generateContent'),
+    ])
+  })
+
+  it('classifies with GEMINI_MODEL when GEMINI_CLASSIFY_MODEL is unset', async () => {
+    process.env.GEMINI_API_KEY = 'test-key'
+    process.env.GEMINI_MODEL = 'gemma-4-31b-it'
+    delete process.env.GEMINI_CLASSIFY_MODEL
+    vi.mocked(fetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(CLASSIFY_RESULT) }] } }] }),
+    } as Response)
+
+    await createLlmProvider().classifyCardsBatch(CLASSIFY_ITEMS, [])
 
     expect(fetch).toHaveBeenCalledWith(expect.stringContaining('gemma-4-31b-it:generateContent'), expect.anything())
   })

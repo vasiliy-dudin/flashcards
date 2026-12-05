@@ -3,7 +3,7 @@
     <p class="card-table__empty">No cards here yet.</p>
   </template>
   <template v-else>
-    <div class="card-table__toolbar">
+    <div v-if="showColumnPicker" class="card-table__toolbar">
       <MultiSelectDropdown
         label="Columns"
         placement="bottom-end"
@@ -42,9 +42,9 @@
             </td>
             <template v-for="colDef in enabledColumnDefs" :key="colDef.id">
               <td v-if="colDef.id === 'transcription'" class="card-table__td card-table__td--audio">
-                <span v-if="isGenerating(card)" class="card-table__spinner" role="status">
+                <span v-if="cardsStore.aiActivityLabel(card.id)" class="card-table__spinner" role="status">
                   <wa-spinner />
-                  <span class="wa-visually-hidden">Generating AI data</span>
+                  <span class="wa-visually-hidden">{{ cardsStore.aiActivityLabel(card.id) }}</span>
                 </span>
                 <AppButton
                   v-else
@@ -67,7 +67,10 @@
                 <template v-else-if="colDef.id === 'tags'">
                   {{ card.tags.join(', ') }}
                 </template>
-                <template v-else>{{ getCellText(card, colDef.id) }}</template>
+                <template v-else>
+                  {{ getCellText(card, colDef.id) }}
+                  <ClassificationWarning v-if="colDef.id === 'word'" :card-id="card.id" />
+                </template>
               </td>
             </template>
             <td class="card-table__td card-table__td--actions" @click.stop>
@@ -97,6 +100,7 @@ import { useSettingsStore } from '../stores/settings'
 import { useCardsStore } from '../stores/cards'
 import AppButton from './AppButton.vue'
 import CardActionMenu from './CardActionMenu.vue'
+import ClassificationWarning from './ClassificationWarning.vue'
 import MultiSelectDropdown from './MultiSelectDropdown.vue'
 import type { MultiSelectOption } from './MultiSelectDropdown.vue'
 import CardEditModal from './CardEditModal.vue'
@@ -111,14 +115,20 @@ const COLUMN_DEFS: Record<TableColumnId, ColumnDef> = {
   translation:   { id: 'translation',   label: 'Translation' },
   transcription: { id: 'transcription', label: 'Transcription' },
   tags:          { id: 'tags',          label: 'Tags' },
+  categories:    { id: 'categories',    label: 'Categories' },
   interval:      { id: 'interval',      label: 'Interval' },
   dueDate:       { id: 'dueDate',       label: 'Due date' },
   createdAt:     { id: 'createdAt',     label: 'Created' },
 }
 
 const props = withDefaults(
-  defineProps<{ cards: Card[]; selectedIds?: Set<string> }>(),
-  { selectedIds: () => new Set<string>() }
+  defineProps<{
+    cards: Card[]
+    selectedIds?: Set<string>
+    /** Off for every table after the first when a list is split into sections */
+    showColumnPicker?: boolean
+  }>(),
+  { selectedIds: () => new Set<string>(), showColumnPicker: true }
 )
 const emit = defineEmits<{
   open: [card: Card]
@@ -128,10 +138,6 @@ const emit = defineEmits<{
 const settingsStore = useSettingsStore()
 const cardsStore = useCardsStore()
 const editingCard = ref<Card | null>(null)
-
-function isGenerating(card: Card): boolean {
-  return cardsStore.pendingGenerationIds.has(card.id)
-}
 
 const COLUMN_OPTIONS: MultiSelectOption<TableColumnId>[] = ALL_TABLE_COLUMNS.map(id => ({
   value: id,
@@ -188,6 +194,7 @@ function getCellText(card: Card, id: TableColumnId): string {
     case 'translation':   return card.definition
     case 'transcription': return card.dictionary.transcription
     case 'tags':          return card.tags.join(', ')
+    case 'categories':    return card.categories.join(', ')
     case 'interval':      return `${card.interval}d`
     case 'dueDate':       return formatDate(card.dueDate)
     case 'createdAt':     return formatDate(card.createdAt)

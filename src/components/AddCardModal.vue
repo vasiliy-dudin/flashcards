@@ -57,6 +57,7 @@ import { useCardsStore } from '../stores/cards'
 import { useTagsStore } from '../stores/tags'
 import { useSettingsStore } from '../stores/settings'
 import { createCard, generateContent as generateContentApi } from '../api/cards'
+import { classifyCard } from '../lib/card-classification'
 import type { Card } from '../types'
 import { createNewCardSchedule } from '../../shared/fsrs'
 import TagsInput from './TagsInput.vue'
@@ -102,6 +103,9 @@ async function handleSubmit(): Promise<void> {
     audioUrl: null,
     deckId: props.deckId,
     tags: tags.value,
+    // The server fills categories from its rules on creation
+    categories: [],
+    classifiedAt: null,
     createdAt: now.toISOString().slice(0, 10),
     inReview: false,
     archived: false,
@@ -113,6 +117,8 @@ async function handleSubmit(): Promise<void> {
     isLoading.value = false
     dialog.value?.close()
     void generateContentInBackground(saved.id)
+    // Rules already set the obvious categories; AI adds the rest and topic tags in the background
+    void classifyCard(saved.id, false)
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Something went wrong.'
     console.error('[AddCardModal] Card creation failed:', trimmedWord, err)

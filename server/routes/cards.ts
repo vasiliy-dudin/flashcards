@@ -1,5 +1,7 @@
 import { Hono } from 'hono'
 import { eq } from 'drizzle-orm'
+import { normalizeCategories } from '../../shared/categories.js'
+import { categorizeByRules } from '../../shared/category-rules.js'
 import { db } from '../db/index.js'
 import { cards } from '../db/schema.js'
 import { generateAudio } from '../services/tts.js'
@@ -31,6 +33,17 @@ function readCustomPrompt(body: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }
 
+// Categories in a patch come from a manual edit; marking the card classified keeps AI from overwriting them
+function withManualCategories(patch: Partial<CardInsert>): Partial<CardInsert> {
+  if (!('categories' in patch)) return patch
+  const values: unknown = patch.categories
+  return {
+    ...patch,
+    categories: normalizeCategories(Array.isArray(values) ? values : []),
+    classifiedAt: new Date().toISOString(),
+  }
+}
+
 const app = new Hono()
 
 app.get('/', (c) => {
@@ -54,8 +67,14 @@ app.post('/', async (c) => {
     return c.json({ error: 'Missing required card fields' }, 400)
   }
   try {
-    // Clients from before the FSRS state fields omit dueAt; a new card is due immediately
-    const values: CardInsert = { ...body, dueAt: body.dueAt ?? new Date().toISOString() }
+    // Clients from before the FSRS state fields omit dueAt; a new card is due immediately.
+    // Categories always start from the rules; AI classification refines them afterwards.
+    const values: CardInsert = {
+      ...body,
+      dueAt: body.dueAt ?? new Date().toISOString(),
+      categories: categorizeByRules(body.word, body.definition),
+      classifiedAt: null,
+    }
     const [row] = db.insert(cards).values(values).returning().all()
     if (!row.audioUrl) {
       generateAudio(row.word).then((result) => {
@@ -85,7 +104,7 @@ app.put('/:id', async (c) => {
   if (typeof body !== 'object' || body === null) {
     return c.json({ error: 'Patch must be an object' }, 400)
   }
-  const patch = body as Partial<CardInsert>
+  const patch = withManualCategories(body as Partial<CardInsert>)
   try {
     const [row] = db.update(cards).set(patch).where(eq(cards.id, id)).returning().all()
     if (row === undefined) return c.json({ error: 'Card not found' }, 404)

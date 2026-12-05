@@ -26,7 +26,7 @@ function makeResponse(word: string): LlmResponse {
 }
 
 function makeFakeProvider(batchMock: LlmProvider['generateCardContentBatch']): LlmProvider {
-  return { generateCardContent: vi.fn(), generateCardContentBatch: batchMock }
+  return { generateCardContent: vi.fn(), generateCardContentBatch: batchMock, classifyCardsBatch: vi.fn() }
 }
 
 describe('GenerationQueue', () => {

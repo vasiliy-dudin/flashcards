@@ -51,9 +51,11 @@ On card creation the server automatically:
       ├─ POST /api/cards/bulk-review      → applies queued offline reviews in time order
       ├─ POST /api/cards/:id/reset-progress → makes the card New again and logs the reset
       ├─ GET  /api/cards/new-introduced   → new cards started since a moment (daily limit)
+      ├─ POST /api/cards/classify         → AI categories + auto-tags for up to 50 cards
       ├─ GET/PUT /api/settings            → settings shared by all devices
       ├─ GET/POST            /api/decks   → CRUD on decks
-      ├─ GET/POST            /api/tags    → CRUD on tags
+      ├─ GET                 /api/tags    → tags derived from cards, with counts
+      ├─ DELETE /api/tags?name=…          → removes a tag and its nested tags from every card
       ├─ POST /api/generate-card-content      → calls LLM, returns { dictionary, aiExample }
       ├─ POST /api/generate-audio         → calls TTS, saves .mp3, returns { audioUrl }
       └─ static serving of saved audio files
@@ -86,7 +88,7 @@ Audio files are stored on the server filesystem (or object storage).
 | Server storage   | SQLite via better-sqlite3 + Drizzle ORM            |
 | PWA              | Service Worker + Web App Manifest                  |
 | Backend          | Node.js + Hono + @hono/node-server                 |
-| LLM              | REST → Gemini / Claude / OpenAI (env-configurable) |
+| LLM              | REST → Gemini: `GEMINI_MODEL` for dictionary entries, `GEMINI_CLASSIFY_MODEL` for categories and tags |
 | TTS              | Google Cloud TTS Neural2 en-GB (primary)           |
 | Scheduling       | ts-fsrs (FSRS-6), shared by server and client      |
 | Language         | TypeScript                                         |
@@ -116,8 +118,14 @@ show a clear message, do not crash, do not silently skip audio.
       components/                 # Reusable UI: App* wrappers over Web Awesome
       │                           #   (AppButton, AppInput, AppTextarea, AppSelect, AppDialog,
       │                           #   MultiSelectDropdown), CardGrid, CardTable, DeckItem…
-      views/                      # Route-level: Inbox, Deck, Tag, Settings
+      │                           # CardListPage: the card list shared by every list view
+      │                           #   (filters, Select all, bulk actions, grouping, detail)
+      │                           # Sidebar*: sections of AppSidebar (search, decks, categories, tags)
+      views/                      # Route-level: Inbox, Deck, Tag, Category, Untagged, Settings
       stores/                     # Pinia stores (cards, decks, tags, ui) — client cache
+      composables/                # useBulkCardActions, useBulkClassify, useOnline
+      utils/                      # card-filters (tag/category/keyword), card-groups (by verb), sorting…
+      lib/                        # offline store, sync, card-classification (single card)
       api/                        # Thin fetch wrappers → backend endpoints
       styles/                     # tokens.scss (app-only tokens), layout.scss
       web-awesome.ts              # Theme CSS, registered wa-* components, local icon library
@@ -136,7 +144,11 @@ show a clear message, do not crash, do not silently skip audio.
         generate-card-content.ts
         generate-audio.ts
       services/
-        llm.ts                    # LLM client (provider-agnostic)
+        llm.ts                    # Gemini client: dictionary entries and classification
+        llmCall.ts                # One LLM call within the rate limit and daily cap, with retries
+        classify-prompt.ts        # Classification prompt, response schema and its type guard
+        classifyCards.ts          # Rules + AI → categories, suggested tags, classifiedAt
+        suggestedTags.ts          # Merges AI tags into the card's tags (max 2, existing spelling)
         tts.ts                    # TTS client (Google Cloud TTS)
       storage/
         audioStore.ts             # Save/serve audio files
@@ -149,6 +161,9 @@ show a clear message, do not crash, do not silently skip audio.
     shared/                       # Code used by both server and client
       fsrs.ts                     # FSRS-6 scheduler on ts-fsrs: review, preview, reset log
       settings.ts                 # Shared settings: type, defaults, FSRS config
+      categories.ts               # Word categories, normalization, category-like tag check
+      category-rules.ts           # Rules: phrasal verbs, register labels, base verb of an expression
+      category-rules-data.ts      # Verb list, irregular forms, particles, register markers
 
     vite.config.ts
     rules/
@@ -160,22 +175,35 @@ show a clear message, do not crash, do not silently skip audio.
 
 ### Left Navigation (Mochi-style)
 
-Three top-level sections with nested items and collapsible tree:
+Sections with nested items and card counts:
 
-    Inbox            ← review queue (due cards across all decks)
+    Review           ← review queue (due cards across all decks)
     Decks
       └─ My Deck
-           └─ Sub-deck
+    Categories       ← all five, always shown
+      └─ Phrasal Verbs
+           └─ get    ← verbs with 2+ cards, shown while the category is open
     Tags
+      └─ Untagged    ← shown while any card has no tags
       └─ grammar
       └─ phrasal-verbs
            └─ motion
 
-Tags are visible as a flat/tree list in the sidebar with card counts.
+No count includes archived cards (the lists hide them by default): Review, decks, categories,
+verbs, tags, Untagged, and the options of the list filters.
 
-### Deck View
+### Card Lists (Deck, Tag, Category, Untagged)
 
-- Filter bar (by tag, due status, text search).
+All list views are one component, `CardListPage`, given a different set of cards.
+
+- Filter bar: text search, archived, tags, categories (with "Not classified"), keyword.
+  Keyword lists the words of multi-word cards found on 2+ cards: the leading verb in its base form,
+  particles (up, out) and other words (time); articles, pronouns and object slots are left out.
+  Filters of different kinds combine with AND, values inside one filter with OR.
+- "Select all" selects every card the filters show; bulk actions work on the selection,
+  including "Classify with AI".
+- "Group by verb" splits the list into sections by the verb an expression starts with,
+  largest first; verbs with one card and cards without a verb go to "Other".
 - Two display modes: Grid and Table. Switchable via toolbar toggle.
   Architecture must allow adding more view types later without major refactor.
 - Sorting in table view (word, created date, due date, interval).
@@ -218,7 +246,8 @@ once enough history exists (ts-fsrs optimizer guide).
 - **Shared (server, `app_settings` table):** target retention, FSRS parameters, max interval,
   fuzzing, retire cards, review in reverse, new cards per day, AI prompt.
   The first device to connect after the table appears seeds it with its own values.
-- **Per device (localStorage):** theme, table columns, show translation, auto-play audio.
+- **Per device (localStorage):** theme, table columns (Categories off by default), show translation,
+  auto-play audio.
 
 ### Tagging
 
@@ -226,6 +255,8 @@ once enough history exists (ts-fsrs optimizer guide).
 - Tags support hierarchy with / separator (e.g. grammar/tense/past).
 - Tag tree visible in left navigation; clicking a tag filters the card view
   to that tag and its children.
+- "Delete tag" in a tag's sidebar menu removes the tag and its children from every card,
+  archived ones included, after a confirmation; the cards stay. Not available offline.
 
 ### Card Creation
 
@@ -240,6 +271,8 @@ On submit the frontend:
    and starts audio generation in the background.
 2. Calls `POST /api/cards/:id/generate-content` in the background → the server generates and
    saves the dictionary entry and AI example; the client only refreshes its cache.
+3. Calls `POST /api/cards/classify` for the card in the background → AI categories and tags
+   (see Word Categories and Auto-tags).
 3. User-provided fields (`definition`, `examples`) are **never overwritten** by AI output.
 
 ### Card Data Model
@@ -252,7 +285,9 @@ On submit the frontend:
 | `dictionary` | LLM (`{ transcription: string; meanings: string[] }`) | No |
 | `aiExample` | LLM (one sentence) | No |
 | `audioUrl` | TTS | No |
-| `tags` | User | Yes |
+| `tags` | User; AI may add up to 2 | Yes |
+| `categories` | Rules + AI (`WordCategory[]`, never empty) | Yes (sets `classifiedAt`) |
+| `classifiedAt` | Set by AI classification or a manual category edit; null = not classified | No |
 | `state` (0 New, 1 Learning, 2 Review, 3 Relearning) | FSRS scheduler | No |
 | `dueAt`, `lastReviewAt` (ISO timestamps) | FSRS scheduler | No |
 | `stability`, `difficulty`, `reps`, `lapses`, `scheduledDays`, `learningStep` | FSRS scheduler | No |
@@ -260,6 +295,38 @@ On submit the frontend:
 
 `review_logs` holds one row per review (ts-fsrs revlog shape: card state before + rating + time).
 It is never deleted with the card, so history survives for replay and parameter training.
+
+### Word Categories and Auto-tags
+
+Every card has one or more categories: General, Idioms & Expressions, Phrasal Verbs, Formal, Informal.
+General is set only when no other applies. Categories describe the learner's own translation
+(`definition`), not the AI dictionary.
+
+They come from rules first and AI only where rules cannot decide:
+
+| Category | Decided by |
+|---|---|
+| Phrasal Verbs | Rule: a known verb followed only by particles and object slots (sb, sth, one's…). AI only when the first word is not a known verb ("rifle through", "hard up") |
+| Idioms & Expressions | AI, and only for multi-word items that are not phrasal verbs |
+| Formal / Informal | Rule: a register label in brackets in the translation ("(разг.)", "(формально)"); otherwise AI |
+| General | Computed when nothing else applies |
+
+- **On creation** the server sets the rule categories; the client then classifies the card with AI
+  in the background. The same AI request suggests topic tags.
+- **`classifiedAt`** is null until AI or the user has set the categories. Bulk "Classify with AI"
+  sends only such cards (20 per request) and stops at the first AI failure, e.g. the daily limit.
+  "Reclassify with AI" in the card menu always runs and overwrites the categories.
+- **A manual category edit** (checkboxes in the edit dialog) sets `classifiedAt`, so bulk
+  classification keeps it. Editing the word or translation does not reclassify the card.
+- **Auto-tags:** at most 2, usually 1, and none when the word has no clear topic. Existing tags are
+  preferred and keep their spelling; new ones follow the existing style (`Title-Case-hyphen`).
+  The user's tags are never removed. Tags that name a category (Idiom, Phrasal-verb/…, formal)
+  are not offered to AI and never added.
+- **Verb grouping:** the base verb of an expression ("had a laugh" → have) is computed by rule on the
+  fly and not stored. It drives "Group by verb" and the verbs in the sidebar;
+  a sidebar verb opens the category with that verb selected in the Keyword filter.
+- Classification uses `GEMINI_CLASSIFY_MODEL` at temperature 0; the AI prompt from Settings is not
+  applied to it. Card ids never reach the model: items are numbered within the request.
 
 ### Tags (future)
 

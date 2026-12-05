@@ -1,4 +1,6 @@
+import { sql } from 'drizzle-orm'
 import { index, integer, real, text, sqliteTable } from 'drizzle-orm/sqlite-core'
+import type { WordCategory } from '../../shared/categories.js'
 import type { SharedSettings } from '../../shared/settings.js'
 
 export const cards = sqliteTable('cards', {
@@ -14,6 +16,10 @@ export const cards = sqliteTable('cards', {
   deckId:      text('deck_id').notNull(),
   /** JSON-encoded string[] */
   tags:        text('tags', { mode: 'json' }).$type<string[]>().notNull(),
+  /** JSON-encoded WordCategory[]; [] only for cards from before categories existed */
+  categories:  text('categories', { mode: 'json' }).$type<WordCategory[]>().notNull().default(sql`'[]'`),
+  /** ISO timestamp of the last AI classification or manual category edit; null = not classified yet */
+  classifiedAt: text('classified_at'),
   interval:    integer('interval').notNull(),
   /** ISO date YYYY-MM-DD */
   dueDate:     text('due_date').notNull(),

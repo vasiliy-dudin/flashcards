@@ -6,7 +6,7 @@ PWA for learning English vocabulary with AI-generated definitions and audio, and
 
 ```bash
 pnpm install
-cp data/.env.example data/.env  # fill in API keys
+cp .env.example data/.env  # fill in API keys
 pnpm dev:all                    # starts frontend (5173) + backend (3030)
 ```
 
@@ -30,13 +30,20 @@ npm i -g pnpm pm2
 pnpm install
 
 # Configure environment
-cp data/.env.example data/.env
+cp .env.example data/.env
 nano data/.env
 ```
 
 ```env
 GOOGLE_TTS_API_KEY=...
+GEMINI_API_KEY=...
 APP_PASSWORD=...
+GEMINI_MODEL=gemini-flash-lite-latest      # dictionary entries and AI examples
+GEMINI_CLASSIFY_MODEL=gemini-flash-latest  # word categories and auto-tags; falls back to GEMINI_MODEL
+GEMINI_RPM=15                              # requests per minute, shared by both models
+GEMINI_RPD=1500                            # requests per day, shared by both models
+GEMINI_BATCH_SIZE=6                        # cards per AI request
+GEMINI_QUEUE_WINDOW_MS=2000                # how long generation requests wait to be batched
 ```
 
 ```bash

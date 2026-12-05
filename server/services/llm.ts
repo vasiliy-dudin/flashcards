@@ -1,5 +1,15 @@
+import {
+  buildClassifyPrompt,
+  CLASSIFY_RESPONSE_SCHEMA,
+  isClassifyResponse,
+  type ClassifyItem,
+  type ClassifyResultItem,
+} from './classify-prompt.js'
+
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models'
 const GEMINI_MODEL = 'gemini-2.0-flash'
+// Classification should not change from run to run; dictionary entries keep the model's default variety
+const CLASSIFY_TEMPERATURE = 0
 
 export interface LlmResponse {
   dictionary: { transcription: string; meanings: string[] }
@@ -19,6 +29,15 @@ export class LlmHttpError extends Error {
 export interface LlmProvider {
   generateCardContent(word: string, customPrompt?: string): Promise<LlmResponse>
   generateCardContentBatch(words: string[], customPrompt?: string): Promise<Map<string, LlmResponse>>
+  /** Classifies a batch of cards and suggests topic tags; results are matched back by index. */
+  classifyCardsBatch(items: ClassifyItem[], tagVocabulary: string[]): Promise<ClassifyResultItem[]>
+}
+
+interface GeminiJsonRequest {
+  prompt: string
+  responseSchema: object
+  model: string
+  temperature?: number
 }
 
 interface GeminiApiResponse {
@@ -99,44 +118,52 @@ function extractText(data: unknown): string {
 export class GeminiProvider implements LlmProvider {
   private readonly apiKey: string
   private readonly model: string
+  private readonly classifyModel: string
 
-  constructor(apiKey: string, model = GEMINI_MODEL) {
+  // Classification runs rarely, so it can use a stronger model than dictionary generation
+  constructor(apiKey: string, model = GEMINI_MODEL, classifyModel = model) {
     this.apiKey = apiKey
     this.model = model
+    this.classifyModel = classifyModel
   }
 
   async generateCardContent(word: string, customPrompt?: string): Promise<LlmResponse> {
-    const url = `${GEMINI_ENDPOINT}/${this.model}:generateContent`
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'x-goog-api-key': this.apiKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: buildPrompt(word, customPrompt) }] }],
-        generationConfig: {
-          responseMimeType: 'application/json',
-          responseJsonSchema: RESPONSE_SCHEMA,
-        },
-      }),
-    })
-
-    if (!response.ok) {
-      throw new LlmHttpError(response.status, response.statusText)
-    }
-
-    const data: unknown = await response.json()
-    return JSON.parse(extractText(data)) as LlmResponse
+    const prompt = buildPrompt(word, customPrompt)
+    return await this.requestGeminiJson({ prompt, responseSchema: RESPONSE_SCHEMA, model: this.model }) as LlmResponse
   }
 
   async generateCardContentBatch(words: string[], customPrompt?: string): Promise<Map<string, LlmResponse>> {
-    const url = `${GEMINI_ENDPOINT}/${this.model}:generateContent`
+    const prompt = buildBatchPrompt(words, customPrompt)
+    const items = await this.requestGeminiJson({ prompt, responseSchema: BATCH_RESPONSE_SCHEMA, model: this.model }) as BatchLlmResponseItem[]
+    // If the model echoes the same word twice, the later entry wins; duplicates aren't expected in practice.
+    return new Map(items.map((item) => [item.word, { dictionary: item.dictionary, aiExample: item.aiExample }]))
+  }
+
+  async classifyCardsBatch(items: ClassifyItem[], tagVocabulary: string[]): Promise<ClassifyResultItem[]> {
+    const prompt = buildClassifyPrompt(items, tagVocabulary)
+    const result = await this.requestGeminiJson({
+      prompt,
+      responseSchema: CLASSIFY_RESPONSE_SCHEMA,
+      model: this.classifyModel,
+      temperature: CLASSIFY_TEMPERATURE,
+    })
+    if (!isClassifyResponse(result)) {
+      throw new Error('Unexpected classification response shape')
+    }
+    return result
+  }
+
+  private async requestGeminiJson({ prompt, responseSchema, model, temperature }: GeminiJsonRequest): Promise<unknown> {
+    const url = `${GEMINI_ENDPOINT}/${model}:generateContent`
     const response = await fetch(url, {
       method: 'POST',
       headers: { 'x-goog-api-key': this.apiKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: buildBatchPrompt(words, customPrompt) }] }],
+        contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {
           responseMimeType: 'application/json',
-          responseJsonSchema: BATCH_RESPONSE_SCHEMA,
+          responseJsonSchema: responseSchema,
+          ...(temperature === undefined ? {} : { temperature }),
         },
       }),
     })
@@ -146,9 +173,7 @@ export class GeminiProvider implements LlmProvider {
     }
 
     const data: unknown = await response.json()
-    const items = JSON.parse(extractText(data)) as BatchLlmResponseItem[]
-    // If the model echoes the same word twice, the later entry wins; duplicates aren't expected in practice.
-    return new Map(items.map((item) => [item.word, { dictionary: item.dictionary, aiExample: item.aiExample }]))
+    return JSON.parse(extractText(data))
   }
 }
 
@@ -158,5 +183,6 @@ export function createLlmProvider(): LlmProvider {
     throw new Error('GEMINI_API_KEY environment variable is not set')
   }
   const model = process.env.GEMINI_MODEL ?? GEMINI_MODEL
-  return new GeminiProvider(apiKey, model)
+  const classifyModel = process.env.GEMINI_CLASSIFY_MODEL ?? model
+  return new GeminiProvider(apiKey, model, classifyModel)
 }

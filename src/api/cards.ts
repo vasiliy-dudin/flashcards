@@ -62,6 +62,34 @@ export async function resetProgress(id: string): Promise<Card> {
   return res.json() as Promise<Card>
 }
 
+export interface ClassifyCardsResponse {
+  /** Classified cards as the server saved them */
+  cards: Card[]
+  /** Requested cards that stay unclassified */
+  failedIds: string[]
+  /** User-facing reason when AI failed */
+  error?: string
+}
+
+function isClassifyCardsResponse(value: unknown): value is ClassifyCardsResponse {
+  if (typeof value !== 'object' || value === null) return false
+  const body = value as Record<string, unknown>
+  return Array.isArray(body.cards) && Array.isArray(body.failedIds) && (body.error === undefined || typeof body.error === 'string')
+}
+
+/** Classifies cards with AI on the server (already classified ones only when forced); returns the outcome. */
+export async function classifyCards(ids: string[], force: boolean): Promise<ClassifyCardsResponse> {
+  const res = await apiFetch('/api/cards/classify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids, force }),
+  })
+  if (!res.ok) throw new Error(`Failed to classify cards: ${res.status}`)
+  const body: unknown = await res.json()
+  if (!isClassifyCardsResponse(body)) throw new Error('Classification response has an unexpected shape')
+  return body
+}
+
 export async function deleteCard(id: string): Promise<void> {
   const res = await apiFetch(`/api/cards/${id}`, { method: 'DELETE' })
   if (!res.ok) throw new Error(`Failed to delete card ${id}: ${res.status}`)

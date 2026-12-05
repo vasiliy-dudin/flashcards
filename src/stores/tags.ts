@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import type { Tag } from '../types'
+import { isTagInTree } from '../../shared/tags'
 
 export const useTagsStore = defineStore('tags', () => {
   const tags = ref<Tag[]>([])
@@ -38,5 +39,10 @@ export const useTagsStore = defineStore('tags', () => {
     }
   }
 
-  return { tags, rootSegments, setTags, upsertTag, decrementTag }
+  /** Drops the tag and the tags nested under it, after they were removed from every card. */
+  function removeTagTree(name: string): void {
+    tags.value = tags.value.filter(tag => !isTagInTree(tag.name, name))
+  }
+
+  return { tags, rootSegments, setTags, upsertTag, decrementTag, removeTagTree }
 })

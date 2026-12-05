@@ -21,6 +21,8 @@
         :disabled="isSaving"
       />
 
+      <CategoryCheckboxes v-model="categories" :disabled="isSaving" />
+
       <wa-callout v-if="error" variant="danger" size="s">{{ error }}</wa-callout>
     </form>
 
@@ -43,6 +45,8 @@ import { useCardsStore } from '../stores/cards'
 import { useTagsStore } from '../stores/tags'
 import { updateCard as updateCardApi } from '../api/cards'
 import type { Card } from '../types'
+import { normalizeCategories, type WordCategory } from '../../shared/categories'
+import CategoryCheckboxes from './CategoryCheckboxes.vue'
 import TagsInput from './TagsInput.vue'
 import AppButton from './AppButton.vue'
 import AppDialog from './AppDialog.vue'
@@ -68,6 +72,9 @@ const word = ref(props.card.word)
 const definition = ref(props.card.definition)
 const examples = ref(props.card.examples.join('\n'))
 const tags = ref<string[]>([...props.card.tags])
+// Normalized up front, so a card without categories (cached by an older version) starts at General
+const initialCategories = normalizeCategories(props.card.categories)
+const categories = ref<WordCategory[]>(initialCategories)
 const isSaving = ref(false)
 const error = ref('')
 
@@ -75,6 +82,10 @@ const error = ref('')
 function onClosed(): void {
   if (savedCard === null) emit('close')
   else emit('saved', savedCard)
+}
+
+function haveCategoriesChanged(): boolean {
+  return categories.value.join() !== initialCategories.join()
 }
 
 async function handleSubmit(): Promise<void> {
@@ -89,8 +100,11 @@ async function handleSubmit(): Promise<void> {
       definition: trimmedDefinition,
       examples: examples.value.split('\n').map(s => s.trim()).filter(Boolean),
       tags: tags.value,
+      // Sent only when changed: the server takes sent categories as a manual choice and keeps AI off them
+      ...(haveCategoriesChanged() ? { categories: categories.value } : {}),
     })
     cardsStore.updateCard(props.card.id, updated)
+    if (haveCategoriesChanged()) cardsStore.clearClassificationError(props.card.id)
     const added = tags.value.filter(t => !props.card.tags.includes(t))
     const removed = props.card.tags.filter(t => !tags.value.includes(t))
     added.forEach(t => tagsStore.upsertTag(t))

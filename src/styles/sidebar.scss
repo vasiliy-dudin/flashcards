@@ -1,0 +1,78 @@
+// Shared by the sidebar sections (decks, tags, categories), which are separate components,
+// so these cannot live in one component's scoped styles.
+
+.sidebar__section {
+  margin-top: var(--wa-space-m);
+}
+
+.sidebar__section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: var(--wa-space-xs);
+}
+
+.sidebar__section-title {
+  padding: var(--wa-space-xs) var(--wa-space-m);
+}
+
+.sidebar__list {
+  list-style: none;
+}
+
+.sidebar__nav-item {
+  display: flex;
+  align-items: center;
+  gap: var(--wa-space-xs);
+  padding: var(--wa-space-xs) var(--wa-space-m);
+  font-size: var(--wa-font-size-s);
+  color: var(--wa-color-text-normal);
+  text-decoration: none;
+  transition: background-color var(--wa-transition-normal) var(--wa-transition-easing);
+
+  &:hover {
+    background-color: var(--wa-color-neutral-fill-quiet);
+  }
+
+  // is-active marks links whose active state depends on the query, which the router ignores
+  &.router-link-exact-active,
+  &.is-active {
+    background-color: var(--wa-color-neutral-fill-quiet);
+    color: var(--wa-color-brand-on-quiet);
+  }
+}
+
+.sidebar__count {
+  margin-left: auto;
+}
+
+.sidebar__empty {
+  padding: var(--wa-space-xs) var(--wa-space-m);
+  font-size: var(--wa-font-size-s);
+  color: var(--wa-color-text-quiet);
+  font-style: italic;
+}
+
+.sidebar__error {
+  margin: var(--wa-space-xs) var(--wa-space-m);
+}
+
+.sidebar__confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wa-space-xs);
+  padding: var(--wa-space-xs) var(--wa-space-m);
+  font-size: var(--wa-font-size-2xs);
+  color: var(--wa-color-text-quiet);
+}
+
+.sidebar__confirm-actions {
+  display: flex;
+  gap: var(--wa-space-xs);
+}
+
+@media (max-width: #{$bp-mobile}) {
+  .sidebar__nav-item {
+    min-height: var(--touch-target-size);
+  }
+}
