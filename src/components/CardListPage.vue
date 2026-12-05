@@ -2,61 +2,51 @@
   <main class="card-list-page">
     <header class="card-list-page__header">
       <h2 class="card-list-page__title">{{ title }}</h2>
-      <div class="card-list-page__toolbar">
+      <AppButton
+        variant="brand"
+        appearance="accent"
+        size="s"
+        :disabled="!isOnline"
+        :title="!isOnline ? 'Not available offline' : undefined"
+        @click="showAddModal = true"
+      ><wa-icon slot="start" name="plus" />Add card</AppButton>
+    </header>
+
+    <div class="card-list-page__toolbar">
+      <div class="card-list-page__filters" role="group" aria-label="Filters">
+        <SearchInput v-model="searchText" placeholder="Search cards…" />
+        <MultiSelectDropdown
+          v-model="selectedTags"
+          :label="filterLabel('Tags', selectedTags)"
+          :options="tagOptions"
+          empty-text="No tags on these cards"
+        />
+        <MultiSelectDropdown
+          v-model="selectedCategories"
+          :label="filterLabel('Categories', selectedCategories)"
+          :options="categoryOptions"
+          empty-text="No cards here yet"
+        />
+        <MultiSelectDropdown
+          v-model="selectedKeywords"
+          :label="filterLabel('Keyword', selectedKeywords)"
+          :options="keywordOptions"
+          empty-text="No words repeated across expressions here"
+        />
+      </div>
+      <div class="card-list-page__view-options" role="group" aria-label="View options">
+        <SortSelect v-model:sort-value="sortValue" :group-by="groupBy" @update:group-by="uiStore.setGroupBy" />
         <AppButton
           size="s"
           :active="settingsStore.settings.showTranslation"
           title="Toggle translation"
           @click="settingsStore.updateSettings({ showTranslation: !settingsStore.settings.showTranslation })"
         ><wa-icon name="language" label="Show translation" /></AppButton>
-        <AppButton
-          size="s"
-          :active="groupBy === 'verb'"
-          title="Split the list into sections by the verb each expression starts with"
-          @click="uiStore.setGroupBy(groupBy === 'verb' ? 'none' : 'verb')"
-        >Group by verb</AppButton>
-        <SortSelect v-model="sortValue" />
         <ViewToggle :model-value="viewMode" @update:model-value="uiStore.setViewMode" />
-        <AppButton
-          variant="brand"
-          appearance="accent"
-          size="s"
-          :disabled="!isOnline"
-          :title="!isOnline ? 'Not available offline' : undefined"
-          @click="showAddModal = true"
-        ><wa-icon slot="start" name="plus" />Add card</AppButton>
       </div>
-    </header>
-
-    <div class="card-list-page__filters">
-      <SearchInput v-model="searchText" placeholder="Search cards…" />
-      <AppButton
-        size="s"
-        :active="showArchived"
-        title="Show archived cards"
-        @click="showArchived = !showArchived"
-      >Archived</AppButton>
-      <MultiSelectDropdown
-        v-model="selectedTags"
-        :label="filterLabel('Tags', selectedTags)"
-        :options="tagOptions"
-        empty-text="No tags on these cards"
-      />
-      <MultiSelectDropdown
-        v-model="selectedCategories"
-        :label="filterLabel('Categories', selectedCategories)"
-        :options="categoryOptions"
-        empty-text="No cards here yet"
-      />
-      <MultiSelectDropdown
-        v-model="selectedKeywords"
-        :label="filterLabel('Keyword', selectedKeywords)"
-        :options="keywordOptions"
-        empty-text="No words repeated across expressions here"
-      />
     </div>
 
-    <div class="card-list-page__count-row">
+    <div class="card-list-page__summary">
       <p class="card-list-page__count">{{ filteredCards.length }} card{{ filteredCards.length !== 1 ? 's' : '' }}</p>
       <AppButton
         v-if="selectedIds.size < filteredCards.length"
@@ -64,6 +54,7 @@
         appearance="plain"
         @click="selectedIds = new Set(filteredCards.map(card => card.id))"
       >Select all</AppButton>
+      <ArchiveToggle v-model="showArchived" class="card-list-page__archive-toggle" />
     </div>
 
     <CardBulkToolbar v-model:selectedIds="selectedIds" />
@@ -101,6 +92,7 @@ import {
 } from '../utils/card-filters'
 import AddCardModal from './AddCardModal.vue'
 import AppButton from './AppButton.vue'
+import ArchiveToggle from './ArchiveToggle.vue'
 import CardBulkToolbar from './CardBulkToolbar.vue'
 import CardCollection from './CardCollection.vue'
 import CardDetailModal from './CardDetailModal.vue'
@@ -186,10 +178,20 @@ watch(filteredCards, () => { selectedIds.value = new Set() })
   font-weight: var(--wa-font-weight-bold);
 }
 
-.card-list-page__toolbar,
-.card-list-page__filters,
-.card-list-page__count-row {
+// What to find on the left, how to show it on the right; the right group wraps under the filters when space runs out
+.card-list-page__toolbar {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--wa-space-s) var(--wa-space-l);
+}
+
+.card-list-page__filters,
+.card-list-page__view-options,
+.card-list-page__summary {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--wa-space-s);
 }
@@ -199,23 +201,13 @@ watch(filteredCards, () => { selectedIds.value = new Set() })
   color: var(--wa-color-text-quiet);
 }
 
+.card-list-page__archive-toggle {
+  margin-left: auto;
+}
+
 @media (max-width: #{$bp-mobile}) {
   .card-list-page {
     padding: var(--wa-space-m);
-  }
-
-  .card-list-page__header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .card-list-page__toolbar {
-    width: 100%;
-    flex-wrap: wrap;
-  }
-
-  .card-list-page__filters {
-    flex-wrap: wrap;
   }
 }
 </style>
