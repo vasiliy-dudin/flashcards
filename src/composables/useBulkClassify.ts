@@ -1,11 +1,15 @@
 import { computed, ref, type ComputedRef, type Ref } from 'vue'
-import { classifyCards } from '../api/cards'
+import { classifyCards, fetchAllCards } from '../api/cards'
 import { applyClassifiedCards, CLASSIFY_FAILED_MESSAGE } from '../lib/card-classification'
 import { useCardsStore } from '../stores/cards'
+import type { Card } from '../types'
 
-/** Cards per request: a few AI calls each, so progress moves steadily and no request runs into a timeout */
-export const BULK_CLASSIFY_CHUNK_SIZE = 20
-const REQUEST_FAILED_MESSAGE = 'Classification failed. Try again later.'
+/**
+ * Cards per request: matches the server's default AI batch (GEMINI_BATCH_SIZE), so a request makes one AI call.
+ * Several calls to a slow model in one request outlasted the 60 s proxy timeout of nginx.
+ */
+export const BULK_CLASSIFY_CHUNK_SIZE = 6
+const REQUEST_FAILED_MESSAGE = 'The server did not answer. Try again later.'
 
 export interface BulkClassifyProgress {
   done: number
@@ -19,6 +23,8 @@ export interface BulkClassifyOutcome {
   /** Cards never sent because the run stopped */
   notStarted: number
   stopReason?: string
+  /** The run reclassified cards that were classified already */
+  force?: boolean
 }
 
 export interface BulkClassifySummary {
@@ -30,7 +36,7 @@ interface UseBulkClassify {
   progress: Ref<BulkClassifyProgress | null>
   summary: Ref<BulkClassifySummary | null>
   isRunning: ComputedRef<boolean>
-  classifySelected: (ids: readonly string[]) => Promise<void>
+  classifySelected: (ids: readonly string[], force?: boolean) => Promise<void>
 }
 
 function countCards(count: number): string {
@@ -43,22 +49,41 @@ function splitIntoChunks<T>(items: readonly T[], size: number): T[][] {
   return chunks
 }
 
+// The server may have saved results although the response was lost, e.g. after a proxy timeout.
+// A card whose classification time changed since the request was sent was classified by that request.
+async function readSavedClassifications(previousClassifiedAt: ReadonlyMap<string, string | null>): Promise<Card[]> {
+  const chunk = [...previousClassifiedAt.keys()]
+  try {
+    const cards = await fetchAllCards()
+    return cards.filter(card =>
+      previousClassifiedAt.has(card.id) && card.classifiedAt !== null && card.classifiedAt !== previousClassifiedAt.get(card.id),
+    )
+  } catch (err) {
+    console.error('[useBulkClassify] could not read the cards back after a failed request:', chunk, err)
+    return []
+  }
+}
+
 /** Returns the message shown when a bulk classification ends. */
 export function summarizeBulkClassify(outcome: BulkClassifyOutcome): BulkClassifySummary {
   const parts: string[] = []
   const attempted = outcome.classified + outcome.failed + outcome.notStarted
-  if (attempted > 0) parts.push(`Classified ${countCards(outcome.classified)}.`)
+  if (attempted > 0) parts.push(`${outcome.force ? 'Reclassified' : 'Classified'} ${countCards(outcome.classified)}.`)
   if (outcome.alreadyClassified > 0) {
-    parts.push(`${countCards(outcome.alreadyClassified)} already classified; use Reclassify with AI in a card menu to redo one.`)
+    parts.push(`${countCards(outcome.alreadyClassified)} already classified; use Reclassify with AI to redo them.`)
   }
   if (outcome.failed > 0) parts.push(`${countCards(outcome.failed)} could not be classified.`)
   if (outcome.stopReason) parts.push(`Stopped: ${outcome.stopReason}`)
-  if (outcome.notStarted > 0) parts.push(`${countCards(outcome.notStarted)} not processed; the Not classified filter finds them.`)
+  if (outcome.notStarted > 0) {
+    // Cards left by a reclassification keep their old categories, so the Not classified filter does not find them
+    const hint = outcome.force ? 'they keep their previous categories.' : 'the Not classified filter finds them.'
+    parts.push(`${countCards(outcome.notStarted)} not processed; ${hint}`)
+  }
   const hasProblems = outcome.failed > 0 || outcome.notStarted > 0
   return { variant: hasProblems ? 'warning' : 'success', text: parts.join(' ') }
 }
 
-/** Classifies selected cards with AI in parts, with progress; stops when AI fails, e.g. at the daily limit. */
+/** Classifies (or with force, reclassifies) selected cards with AI in parts, with progress; stops when AI fails. */
 export function useBulkClassify(): UseBulkClassify {
   const cardsStore = useCardsStore()
   const progress = ref<BulkClassifyProgress | null>(null)
@@ -67,16 +92,21 @@ export function useBulkClassify(): UseBulkClassify {
 
   // Returns the reason to stop the run, if AI failed for the whole chunk
   async function classifyChunk(chunk: string[], outcome: BulkClassifyOutcome): Promise<string | undefined> {
+    const previousClassifiedAt = new Map(chunk.map(id => [id, cardsStore.getCardById(id)?.classifiedAt ?? null]))
     chunk.forEach(id => cardsStore.startClassifying(id))
     let failedIds: readonly string[] = chunk
     let error: string | undefined = REQUEST_FAILED_MESSAGE
     try {
-      const result = await classifyCards(chunk, false)
+      const result = await classifyCards(chunk, outcome.force === true)
       applyClassifiedCards(result.cards)
       failedIds = result.failedIds
       error = result.error
     } catch (err) {
       console.error('[useBulkClassify] classify request failed:', chunk, err)
+      const saved = await readSavedClassifications(previousClassifiedAt)
+      applyClassifiedCards(saved)
+      failedIds = chunk.filter(id => !saved.some(card => card.id === id))
+      error = failedIds.length > 0 ? REQUEST_FAILED_MESSAGE : undefined
     } finally {
       chunk.forEach(id => cardsStore.stopClassifying(id, failedIds.includes(id) ? error ?? CLASSIFY_FAILED_MESSAGE : undefined))
     }
@@ -85,10 +115,13 @@ export function useBulkClassify(): UseBulkClassify {
     return error
   }
 
-  async function classifySelected(ids: readonly string[]): Promise<void> {
+  // force reclassifies every selected card, overwriting AI results and manual category edits alike
+  async function classifySelected(ids: readonly string[], force = false): Promise<void> {
     if (isRunning.value) return
-    const pending = ids.filter(id => cardsStore.getCardById(id)?.classifiedAt === null)
-    const outcome: BulkClassifyOutcome = { classified: 0, alreadyClassified: ids.length - pending.length, failed: 0, notStarted: 0 }
+    const pending = force ? [...ids] : ids.filter(id => cardsStore.getCardById(id)?.classifiedAt === null)
+    const outcome: BulkClassifyOutcome = {
+      classified: 0, alreadyClassified: ids.length - pending.length, failed: 0, notStarted: 0, force,
+    }
     const chunks = splitIntoChunks(pending, BULK_CLASSIFY_CHUNK_SIZE)
     summary.value = null
     progress.value = { done: 0, total: pending.length }

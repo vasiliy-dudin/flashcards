@@ -4,11 +4,12 @@ import { useCardsStore } from '../stores/cards'
 import type { Card } from '../types'
 import { BULK_CLASSIFY_CHUNK_SIZE, summarizeBulkClassify, useBulkClassify } from './useBulkClassify'
 
-vi.mock('../api/cards', () => ({ classifyCards: vi.fn() }))
+vi.mock('../api/cards', () => ({ classifyCards: vi.fn(), fetchAllCards: vi.fn() }))
 
-import { classifyCards } from '../api/cards'
+import { classifyCards, fetchAllCards } from '../api/cards'
 
 const DAILY_LIMIT = 'The daily AI limit is reached. Try again tomorrow.'
+const NO_ANSWER = 'The server did not answer. Try again later.'
 
 function makeCard(id: string, classifiedAt: string | null = null): Card {
   return {
@@ -31,6 +32,7 @@ describe('useBulkClassify', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.mocked(classifyCards).mockReset()
+    vi.mocked(fetchAllCards).mockReset().mockResolvedValue([])
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
   })
 
@@ -48,7 +50,7 @@ describe('useBulkClassify', () => {
     expect(bulk.isRunning.value).toBe(false)
     expect(bulk.summary.value).toEqual({
       variant: 'success',
-      text: 'Classified 21 cards. 1 card already classified; use Reclassify with AI in a card menu to redo one.',
+      text: `Classified ${BULK_CLASSIFY_CHUNK_SIZE + 1} cards. 1 card already classified; use Reclassify with AI to redo them.`,
     })
   })
 
@@ -92,8 +94,38 @@ describe('useBulkClassify', () => {
 
     await bulk.classifySelected(['a'])
 
-    expect(useCardsStore().classificationErrors.get('a')).toBe('Classification failed. Try again later.')
-    expect(bulk.summary.value?.text).toBe('Classified 0 cards. 1 card could not be classified. Stopped: Classification failed. Try again later.')
+    expect(useCardsStore().classificationErrors.get('a')).toBe(NO_ANSWER)
+    expect(bulk.summary.value?.text).toBe(`Classified 0 cards. 1 card could not be classified. Stopped: ${NO_ANSWER}`)
+  })
+
+  it('counts the cards the server saved although the response was lost, and goes on', async () => {
+    const ids = idsFrom(BULK_CLASSIFY_CHUNK_SIZE + 1)
+    useCardsStore().setCards(ids.map(id => makeCard(id)))
+    vi.mocked(classifyCards)
+      .mockRejectedValueOnce(new Error('Failed to classify cards: 504'))
+      .mockImplementation(async (chunk: string[]) => ({ cards: chunk.map(classifiedVersion), failedIds: [] }))
+    vi.mocked(fetchAllCards).mockResolvedValue(ids.slice(0, BULK_CLASSIFY_CHUNK_SIZE).map(classifiedVersion))
+    const bulk = useBulkClassify()
+
+    await bulk.classifySelected(ids)
+
+    expect(classifyCards).toHaveBeenCalledTimes(2)
+    expect(useCardsStore().getCardById('card-0')?.categories).toEqual(['Informal'])
+    expect(useCardsStore().classificationErrors.size).toBe(0)
+    expect(bulk.summary.value?.variant).toBe('success')
+  })
+
+  it('reports only the cards the server did not save when the response was lost', async () => {
+    useCardsStore().setCards([makeCard('a'), makeCard('b')])
+    vi.mocked(classifyCards).mockRejectedValue(new Error('Failed to classify cards: 504'))
+    vi.mocked(fetchAllCards).mockResolvedValue([classifiedVersion('a'), makeCard('b')])
+    const bulk = useBulkClassify()
+
+    await bulk.classifySelected(['a', 'b'])
+
+    expect(useCardsStore().classificationErrors.has('a')).toBe(false)
+    expect(useCardsStore().classificationErrors.get('b')).toBe(NO_ANSWER)
+    expect(bulk.summary.value?.text).toBe(`Classified 1 card. 1 card could not be classified. Stopped: ${NO_ANSWER}`)
   })
 
   it('continues after cards AI did not answer for', async () => {
@@ -111,11 +143,44 @@ describe('useBulkClassify', () => {
   })
 })
 
+describe('useBulkClassify with force', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.mocked(classifyCards).mockReset()
+    vi.mocked(fetchAllCards).mockReset().mockResolvedValue([])
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  })
+
+  it('reclassifies classified cards too', async () => {
+    useCardsStore().setCards([makeCard('a'), makeCard('done', '2026-06-01T00:00:00.000Z')])
+    vi.mocked(classifyCards).mockImplementation(async (chunk: string[]) => ({ cards: chunk.map(classifiedVersion), failedIds: [] }))
+    const bulk = useBulkClassify()
+
+    await bulk.classifySelected(['a', 'done'], true)
+
+    expect(classifyCards).toHaveBeenCalledWith(['a', 'done'], true)
+    expect(bulk.summary.value).toEqual({ variant: 'success', text: 'Reclassified 2 cards.' })
+  })
+
+  it('after a lost response counts only cards whose classification time changed', async () => {
+    const before = '2026-06-01T00:00:00.000Z'
+    useCardsStore().setCards([makeCard('a', before), makeCard('b', before)])
+    vi.mocked(classifyCards).mockRejectedValue(new Error('Failed to classify cards: 504'))
+    vi.mocked(fetchAllCards).mockResolvedValue([classifiedVersion('a'), makeCard('b', before)])
+    const bulk = useBulkClassify()
+
+    await bulk.classifySelected(['a', 'b'], true)
+
+    expect(useCardsStore().classificationErrors.has('a')).toBe(false)
+    expect(useCardsStore().classificationErrors.get('b')).toBe(NO_ANSWER)
+  })
+})
+
 describe('summarizeBulkClassify', () => {
   it('says when every selected card was already classified', () => {
     expect(summarizeBulkClassify({ classified: 0, alreadyClassified: 3, failed: 0, notStarted: 0 })).toEqual({
       variant: 'success',
-      text: '3 cards already classified; use Reclassify with AI in a card menu to redo one.',
+      text: '3 cards already classified; use Reclassify with AI to redo them.',
     })
   })
 
@@ -127,6 +192,17 @@ describe('summarizeBulkClassify', () => {
     expect(summary.text).toBe(
       `Classified 20 cards. 20 cards could not be classified. Stopped: ${DAILY_LIMIT} ` +
       '15 cards not processed; the Not classified filter finds them.',
+    )
+  })
+
+  it('says that cards left by a reclassification keep their categories', () => {
+    const summary = summarizeBulkClassify({
+      classified: 6, alreadyClassified: 0, failed: 6, notStarted: 3, stopReason: DAILY_LIMIT, force: true,
+    })
+
+    expect(summary.text).toBe(
+      `Reclassified 6 cards. 6 cards could not be classified. Stopped: ${DAILY_LIMIT} ` +
+      '3 cards not processed; they keep their previous categories.',
     )
   })
 })

@@ -314,8 +314,9 @@ They come from rules first and AI only where rules cannot decide:
 - **On creation** the server sets the rule categories; the client then classifies the card with AI
   in the background. The same AI request suggests topic tags.
 - **`classifiedAt`** is null until AI or the user has set the categories. Bulk "Classify with AI"
-  sends only such cards (20 per request) and stops at the first AI failure, e.g. the daily limit.
-  "Reclassify with AI" in the card menu always runs and overwrites the categories.
+  sends only such cards (6 per request, one AI call, so a slow model stays under the 60 s nginx timeout) and stops at the first AI failure, e.g. the daily limit.
+  "Reclassify with AI" (card menu, or bulk after a confirmation) always runs and overwrites the categories,
+  manual edits included. If a request's response is lost, the client reads the cards back to see what was saved.
 - **A manual category edit** (checkboxes in the edit dialog) sets `classifiedAt`, so bulk
   classification keeps it. Editing the word or translation does not reclassify the card.
 - **Auto-tags:** at most 2, usually 1, and none when the word has no clear topic. Existing tags are
