@@ -164,6 +164,8 @@ watch(filteredCards, () => { selectedIds.value = new Set() })
   padding: var(--wa-space-xl);
   height: 100%;
   overflow-y: auto;
+  // A short list (e.g. archived cards) drops the scrollbar, which would shift right-aligned controls
+  scrollbar-gutter: stable;
 }
 
 .card-list-page__header {
@@ -196,6 +198,13 @@ watch(filteredCards, () => { selectedIds.value = new Set() })
   gap: var(--wa-space-s);
 }
 
+// Holds the height of the small "Select all" button, so the row does not jump when the button hides.
+// The token is in em, so the small font size makes it match a size="s" control.
+.card-list-page__summary {
+  min-height: var(--wa-form-control-height);
+  font-size: var(--wa-font-size-s);
+}
+
 .card-list-page__count {
   font-size: var(--wa-font-size-s);
   color: var(--wa-color-text-quiet);
@@ -208,6 +217,11 @@ watch(filteredCards, () => { selectedIds.value = new Set() })
 @media (max-width: #{$bp-mobile}) {
   .card-list-page {
     padding: var(--wa-space-m);
+  }
+
+  // Buttons grow to the touch target on phones (styles/layout.scss)
+  .card-list-page__summary {
+    min-height: var(--touch-target-size);
   }
 }
 </style>
