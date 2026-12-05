@@ -26,6 +26,10 @@
           <div class="inbox__card-front">
             <span v-if="!isReverse" class="inbox__word">{{ currentCard.word }}</span>
             <p v-else class="inbox__definition">{{ currentCard.definition }}</p>
+            <div v-if="hasCardLabels" class="inbox__card-labels">
+              <CategoryBadges :categories="currentCard.categories" hide-default />
+              <wa-tag v-for="tag in currentCard.tags" :key="tag" size="s" pill>{{ tag }}</wa-tag>
+            </div>
           </div>
           <AppButton v-if="!isRevealed" class="inbox__reveal-trigger" appearance="plain" @click="revealCard">
             <wa-icon slot="start" library="outline" name="eye" />
@@ -43,13 +47,6 @@
                 <ul class="inbox__examples">
                   <li v-for="example in currentCard.examples" :key="example">{{ example }}</li>
                 </ul>
-              </section>
-
-              <section v-if="currentCard.tags.length > 0" class="inbox__reveal-section">
-                <h3 class="section-label">Tags</h3>
-                <div class="inbox__reveal-tags">
-                  <wa-tag v-for="tag in currentCard.tags" :key="tag" size="s" pill>{{ tag }}</wa-tag>
-                </div>
               </section>
 
               <p v-if="currentCard.dictionary.transcription" class="inbox__reveal-transcription">
@@ -121,8 +118,10 @@
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import { State } from 'ts-fsrs'
 import type { Card } from '../types'
+import { DEFAULT_CATEGORY } from '../../shared/categories'
 import AppButton from '../components/AppButton.vue'
 import CardActionMenu from '../components/CardActionMenu.vue'
+import CategoryBadges from '../components/CategoryBadges.vue'
 import CardEditModal from '../components/CardEditModal.vue'
 import { useCardsStore } from '../stores/cards'
 import { useSettingsStore } from '../stores/settings'
@@ -170,6 +169,13 @@ const session = ref<ReviewSession>({ main: [], learning: [] })
 const currentCard = ref<Card | undefined>(undefined)
 const reviewedCount = ref(0)
 const isRevealed = ref(false)
+
+// General is hidden like in the card lists, so a card with only General and no tags shows no label row
+const hasCardLabels = computed<boolean>(() => {
+  const card = currentCard.value
+  if (!card) return false
+  return card.tags.length > 0 || card.categories.some(category => category !== DEFAULT_CATEGORY)
+})
 const persistError = ref('')
 const editingCard = ref<Card | null>(null)
 const scheduler = shallowRef<FsrsScheduler | null>(null)
@@ -382,8 +388,10 @@ function onCardEditSaved(updated: Card): void {
 .inbox__card-front {
   padding: var(--wa-space-xl);
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: var(--wa-space-m);
   // Keeps short words from collapsing the card while the answer is hidden.
   min-height: 8.75rem;
 }
@@ -435,9 +443,10 @@ function onCardEditSaved(updated: Card): void {
   font-style: italic;
 }
 
-.inbox__reveal-tags {
+.inbox__card-labels {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: var(--wa-space-2xs);
 }
 
