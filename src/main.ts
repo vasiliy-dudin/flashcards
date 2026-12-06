@@ -9,6 +9,7 @@ import { router } from './router/index'
 import { useAuthStore } from './stores/auth'
 import { loadAllData, loadAllDataOffline } from './loadAllData'
 import { SessionExpiredError } from './api/fetch'
+import { keepAppUpdated } from './lib/pwa-update'
 
 async function bootstrap(): Promise<void> {
   const app = createApp(App)
@@ -38,4 +39,5 @@ async function bootstrap(): Promise<void> {
   app.mount('#app')
 }
 
+keepAppUpdated()
 bootstrap().catch(err => console.error('[main] Bootstrap failed:', err))

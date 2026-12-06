@@ -16,6 +16,11 @@ interface SyncEvent extends ExtendableEvent {
 
 self.skipWaiting()
 
+// Without it an open page keeps the old worker, and the page never reloads into the new build
+self.addEventListener('activate', (event) => {
+  event.waitUntil(self.clients.claim())
+})
+
 precacheAndRoute(self.__WB_MANIFEST)
 cleanupOutdatedCaches()
 
