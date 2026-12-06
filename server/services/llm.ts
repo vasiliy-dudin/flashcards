@@ -63,7 +63,7 @@ const RESPONSE_SCHEMA = {
 function buildPrompt(word: string, customPrompt?: string): string {
   const base =
     `You are a British English dictionary. For the word or phrase "${word}", return:\n` +
-    `1. "dictionary": IPA transcription and the 2-4 most common meanings as short numbered phrases.\n` +
+    `1. "dictionary": IPA transcription and the 2-4 most common meanings as short phrases, without numbering.\n` +
     `2. "aiExample": one natural example sentence in British English.\n` +
     `Keep meanings concise (under 10 words each). Use British English spelling.`
   return customPrompt ? `${base}\n\nAdditional instructions: ${customPrompt}` : base
@@ -90,7 +90,7 @@ function buildBatchPrompt(words: string[], customPrompt?: string): string {
   const wordList = words.map((word, index) => `${index + 1}. "${word}"`).join('\n')
   const base =
     `You are a British English dictionary. For each of the following words or phrases, return:\n` +
-    `1. "dictionary": IPA transcription and the 2-4 most common meanings as short numbered phrases.\n` +
+    `1. "dictionary": IPA transcription and the 2-4 most common meanings as short phrases, without numbering.\n` +
     `2. "aiExample": one natural example sentence in British English.\n` +
     `Keep meanings concise (under 10 words each). Use British English spelling.\n\n` +
     `Words:\n${wordList}\n\n` +

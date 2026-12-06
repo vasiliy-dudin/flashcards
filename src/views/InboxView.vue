@@ -56,7 +56,7 @@
               <section v-if="currentCard.dictionary.meanings.length > 0" class="inbox__reveal-section">
                 <h3 class="section-label">Dictionary</h3>
                 <ol class="inbox__reveal-meanings">
-                  <li v-for="meaning in currentCard.dictionary.meanings" :key="meaning">{{ meaning }}</li>
+                  <li v-for="meaning in currentCard.dictionary.meanings" :key="meaning">{{ formatMeaning(meaning) }}</li>
                 </ol>
               </section>
 
@@ -144,6 +144,7 @@ import {
   type ReviewSession,
 } from '../utils/reviewSession'
 import { splitHighlight } from '../utils/highlightWord'
+import { formatMeaning } from '../utils/formatMeaning'
 import { submitReview as submitReviewApi } from '../api/cards'
 import { useOnline } from '../composables/useOnline'
 import { addPendingReview } from '../lib/offline-store'

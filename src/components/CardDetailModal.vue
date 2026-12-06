@@ -24,7 +24,7 @@
       <section v-if="card.dictionary.meanings.length > 0" class="card-detail__section">
         <h3 class="section-label card-detail__section-title">Dictionary</h3>
         <ol class="card-detail__meanings">
-          <li v-for="meaning in card.dictionary.meanings" :key="meaning">{{ meaning }}</li>
+          <li v-for="meaning in card.dictionary.meanings" :key="meaning">{{ formatMeaning(meaning) }}</li>
         </ol>
       </section>
 
@@ -111,6 +111,7 @@ import { computed, ref, useTemplateRef } from 'vue'
 import type { Card } from '../types'
 import { formatDate } from '../utils/formatDate'
 import { splitHighlight } from '../utils/highlightWord'
+import { formatMeaning } from '../utils/formatMeaning'
 import { regenerateExample, generateContent } from '../api/cards'
 import { useCardsStore } from '../stores/cards'
 import { useSettingsStore } from '../stores/settings'
