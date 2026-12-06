@@ -31,8 +31,8 @@
       <wa-dropdown-item :value="MENU_ACTION.toggleArchive" :disabled="isUpdating">
         {{ card.archived ? 'Unarchive' : 'Archive' }}
       </wa-dropdown-item>
-      <wa-dropdown-item v-if="!card.aiExample" :value="MENU_ACTION.generateContent" :disabled="isUpdating">
-        Generate AI data
+      <wa-dropdown-item :value="MENU_ACTION.generateContent" :disabled="isUpdating">
+        {{ card.aiExample ? 'Regenerate AI data' : 'Generate AI data' }}
       </wa-dropdown-item>
       <wa-dropdown-item :value="MENU_ACTION.classify" :disabled="isClassifying">
         {{ card.classifiedAt ? 'Reclassify with AI' : 'Classify with AI' }}

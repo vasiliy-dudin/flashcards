@@ -308,15 +308,20 @@ function onCardDeleted(): void {
   showNextCard()
 }
 
+// AI data arrives seconds later, possibly after the user graded the card and moved on, so only the
+// card it belongs to is replaced; the revealed side stays open to show the new data.
 function onCardUpdated(updated: Card): void {
   if (!currentCard.value) return
+  if (updated.id !== currentCard.value.id) {
+    session.value = replaceInSession(session.value, updated)
+    return
+  }
   if (updated.archived || !updated.inReview) {
     onCardDeleted()
     return
   }
   session.value = replaceInSession(session.value, updated)
   currentCard.value = updated
-  isRevealed.value = false
 }
 
 function onCardEditSaved(updated: Card): void {
