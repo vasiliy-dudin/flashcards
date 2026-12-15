@@ -326,7 +326,8 @@ They come from rules first and AI only where rules cannot decide:
 - **Verb grouping:** the base verb of an expression ("had a laugh" → have) is computed by rule on the
   fly and not stored. It drives "Group by verb" and the verbs in the sidebar;
   a sidebar verb opens the category with that verb selected in the Keyword filter.
-- Classification uses `GEMINI_CLASSIFY_MODEL` at temperature 0; the AI prompt from Settings is not
+- Classification uses `GEMINI_CLASSIFY_MODEL` with thinking level `low` and the default temperature
+  (Gemini 3 thinks long by default and advises against low temperatures); it needs a Gemini 3+ model. The AI prompt from Settings is not
   applied to it. Card ids never reach the model: items are numbered within the request.
 
 ### Tags (future)

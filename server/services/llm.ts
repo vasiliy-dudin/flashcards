@@ -8,8 +8,9 @@ import {
 
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models'
 const GEMINI_MODEL = 'gemini-2.0-flash'
-// Classification should not change from run to run; dictionary entries keep the model's default variety
-const CLASSIFY_TEMPERATURE = 0
+// Gemini 3 thinks at a high level by default and then outlasted the request timeout on this simple task.
+// "low" is the lowest level every Gemini 3 Flash model accepts. Gemini 3 also advises against a low temperature.
+const CLASSIFY_THINKING_LEVEL: ThinkingLevel = 'low'
 /**
  * Longest wait for one Gemini response. Node would wait 300 s for a stalled request, long after nginx
  * drops the client at 60 s; giving up earlier lets the server still send the client the reason.
@@ -38,11 +39,14 @@ export interface LlmProvider {
   classifyCardsBatch(items: ClassifyItem[], tagVocabulary: string[]): Promise<ClassifyResultItem[]>
 }
 
+type ThinkingLevel = 'minimal' | 'low' | 'medium' | 'high'
+
 interface GeminiJsonRequest {
   prompt: string
   responseSchema: object
   model: string
-  temperature?: number
+  /** Omitted: the model's default level */
+  thinkingLevel?: ThinkingLevel
 }
 
 interface GeminiApiResponse {
@@ -150,7 +154,7 @@ export class GeminiProvider implements LlmProvider {
       prompt,
       responseSchema: CLASSIFY_RESPONSE_SCHEMA,
       model: this.classifyModel,
-      temperature: CLASSIFY_TEMPERATURE,
+      thinkingLevel: CLASSIFY_THINKING_LEVEL,
     })
     if (!isClassifyResponse(result)) {
       throw new Error('Unexpected classification response shape')
@@ -158,7 +162,7 @@ export class GeminiProvider implements LlmProvider {
     return result
   }
 
-  private async requestGeminiJson({ prompt, responseSchema, model, temperature }: GeminiJsonRequest): Promise<unknown> {
+  private async requestGeminiJson({ prompt, responseSchema, model, thinkingLevel }: GeminiJsonRequest): Promise<unknown> {
     const url = `${GEMINI_ENDPOINT}/${model}:generateContent`
     const response = await fetch(url, {
       method: 'POST',
@@ -168,7 +172,7 @@ export class GeminiProvider implements LlmProvider {
         generationConfig: {
           responseMimeType: 'application/json',
           responseJsonSchema: responseSchema,
-          ...(temperature === undefined ? {} : { temperature }),
+          ...(thinkingLevel === undefined ? {} : { thinkingConfig: { thinkingLevel } }),
         },
       }),
       signal: AbortSignal.timeout(GEMINI_REQUEST_TIMEOUT_MS),

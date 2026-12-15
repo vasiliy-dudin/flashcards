@@ -218,7 +218,7 @@ describe('GeminiProvider.classifyCardsBatch', () => {
     expect(prompt).toContain('Existing tags: Money, People')
   })
 
-  it('asks for deterministic output, unlike dictionary generation', async () => {
+  it('asks for low thinking without a temperature, unlike dictionary generation', async () => {
     mockGeminiText(JSON.stringify(CLASSIFY_RESULT))
     vi.mocked(fetch).mockResolvedValueOnce({ ok: true, json: async () => MOCK_GEMINI_RESPONSE } as Response)
     const provider = new GeminiProvider('test-key')
@@ -229,8 +229,9 @@ describe('GeminiProvider.classifyCardsBatch', () => {
     const configs = vi.mocked(fetch).mock.calls.map(
       ([, init]) => (JSON.parse(init?.body as string) as { generationConfig: Record<string, unknown> }).generationConfig,
     )
-    expect(configs[0].temperature).toBe(0)
-    expect(configs[1]).not.toHaveProperty('temperature')
+    expect(configs[0].thinkingConfig).toEqual({ thinkingLevel: 'low' })
+    expect(configs[0]).not.toHaveProperty('temperature')
+    expect(configs[1]).not.toHaveProperty('thinkingConfig')
   })
 
   it('throws when the result has the wrong shape', async () => {
