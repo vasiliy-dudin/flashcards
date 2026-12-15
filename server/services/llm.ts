@@ -10,6 +10,11 @@ const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models
 const GEMINI_MODEL = 'gemini-2.0-flash'
 // Classification should not change from run to run; dictionary entries keep the model's default variety
 const CLASSIFY_TEMPERATURE = 0
+/**
+ * Longest wait for one Gemini response. Node would wait 300 s for a stalled request, long after nginx
+ * drops the client at 60 s; giving up earlier lets the server still send the client the reason.
+ */
+export const GEMINI_REQUEST_TIMEOUT_MS = 45_000
 
 export interface LlmResponse {
   dictionary: { transcription: string; meanings: string[] }
@@ -166,6 +171,7 @@ export class GeminiProvider implements LlmProvider {
           ...(temperature === undefined ? {} : { temperature }),
         },
       }),
+      signal: AbortSignal.timeout(GEMINI_REQUEST_TIMEOUT_MS),
     })
 
     if (!response.ok) {

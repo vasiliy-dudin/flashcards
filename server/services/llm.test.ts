@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { GeminiProvider, createLlmProvider, LlmHttpError } from './llm.js'
+import { GeminiProvider, createLlmProvider, GEMINI_REQUEST_TIMEOUT_MS, LlmHttpError } from './llm.js'
 
 const MOCK_WORD = 'serendipity'
 
@@ -98,6 +98,19 @@ describe('GeminiProvider', () => {
 
     expect(error).toBeInstanceOf(LlmHttpError)
     expect((error as LlmHttpError).status).toBe(503)
+  })
+
+  // AbortSignal.timeout runs on Node's internal timers, which fake timers do not control
+  it('sends the request with a signal that aborts it after the timeout', async () => {
+    const timeoutSignal = new AbortController().signal
+    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(timeoutSignal)
+    vi.mocked(fetch).mockResolvedValueOnce({ ok: true, json: async () => MOCK_GEMINI_RESPONSE } as Response)
+
+    await new GeminiProvider('test-key').generateCardContent(MOCK_WORD)
+
+    expect(timeoutSpy).toHaveBeenCalledWith(GEMINI_REQUEST_TIMEOUT_MS)
+    expect(fetch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ signal: timeoutSignal }))
+    timeoutSpy.mockRestore()
   })
 })
 
