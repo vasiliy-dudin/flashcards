@@ -145,7 +145,8 @@ show a clear message, do not crash, do not silently skip audio.
         generate-audio.ts
       services/
         llm.ts                    # Gemini client: dictionary entries and classification
-        llmCall.ts                # One LLM call within the rate limit and daily cap, with retries
+        llmCall.ts                # One LLM call within the rate limit, daily cap and 55 s, with retries
+        modelPause.ts             # Skips the classify model for 10 min after it was unavailable
         classify-prompt.ts        # Classification prompt, response schema and its type guard
         classifyCards.ts          # Rules + AI → categories, suggested tags, classifiedAt
         suggestedTags.ts          # Merges AI tags into the card's tags (max 2, existing spelling)
@@ -327,8 +328,9 @@ They come from rules first and AI only where rules cannot decide:
   fly and not stored. It drives "Group by verb" and the verbs in the sidebar;
   a sidebar verb opens the category with that verb selected in the Keyword filter.
 - Classification uses `GEMINI_CLASSIFY_MODEL` with thinking level `low` and the default temperature
-  (Gemini 3 thinks long by default and advises against low temperatures); it needs a Gemini 3+ model. The AI prompt from Settings is not
-  applied to it. Card ids never reach the model: items are numbered within the request.
+  (Gemini 3 thinks long by default and advises against low temperatures); it needs a Gemini 3+ model.
+  When that model is overloaded or does not answer in 20 s, the retry and the next 10 minutes use `GEMINI_MODEL`.
+  The AI prompt from Settings is not applied to it. Card ids never reach the model: items are numbered within the request.
 
 ### Tags (future)
 

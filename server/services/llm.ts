@@ -5,6 +5,7 @@ import {
   type ClassifyItem,
   type ClassifyResultItem,
 } from './classify-prompt.js'
+import { classifyModelPause } from './modelPause.js'
 
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models'
 const GEMINI_MODEL = 'gemini-2.0-flash'
@@ -12,10 +13,14 @@ const GEMINI_MODEL = 'gemini-2.0-flash'
 // "low" is the lowest level every Gemini 3 Flash model accepts. Gemini 3 also advises against a low temperature.
 const CLASSIFY_THINKING_LEVEL: ThinkingLevel = 'low'
 /**
- * Longest wait for one Gemini response. Node would wait 300 s for a stalled request, long after nginx
- * drops the client at 60 s; giving up earlier lets the server still send the client the reason.
+ * Longest wait for one Gemini response. An overloaded model may never answer, and nginx drops the client
+ * at 60 s, so a stalled request has to end early enough to leave time for another attempt.
  */
-export const GEMINI_REQUEST_TIMEOUT_MS = 45_000
+export const GEMINI_REQUEST_TIMEOUT_MS = 20_000
+const RATE_LIMIT_STATUS = 429
+const SERVER_ERROR_STATUS_THRESHOLD = 500
+const TIMEOUT_ERROR_NAME = 'TimeoutError'
+const NETWORK_ERROR_MESSAGE = 'fetch failed'
 
 export interface LlmResponse {
   dictionary: { transcription: string; meanings: string[] }
@@ -30,6 +35,14 @@ export class LlmHttpError extends Error {
     this.name = 'LlmHttpError'
     this.status = status
   }
+}
+
+/** Returns true for failures another attempt may fix: overload, rate limit, timeout or a lost connection. */
+export function isTemporaryLlmError(error: unknown): boolean {
+  if (error instanceof LlmHttpError) {
+    return error.status === RATE_LIMIT_STATUS || error.status >= SERVER_ERROR_STATUS_THRESHOLD
+  }
+  return error instanceof Error && (error.name === TIMEOUT_ERROR_NAME || error.message === NETWORK_ERROR_MESSAGE)
 }
 
 export interface LlmProvider {
@@ -149,17 +162,27 @@ export class GeminiProvider implements LlmProvider {
   }
 
   async classifyCardsBatch(items: ClassifyItem[], tagVocabulary: string[]): Promise<ClassifyResultItem[]> {
-    const prompt = buildClassifyPrompt(items, tagVocabulary)
-    const result = await this.requestGeminiJson({
-      prompt,
-      responseSchema: CLASSIFY_RESPONSE_SCHEMA,
-      model: this.classifyModel,
-      thinkingLevel: CLASSIFY_THINKING_LEVEL,
-    })
+    const result = await this.requestClassification(buildClassifyPrompt(items, tagVocabulary))
     if (!isClassifyResponse(result)) {
       throw new Error('Unexpected classification response shape')
     }
     return result
+  }
+
+  // While the classify model is unavailable, attempts go to the dictionary model, starting with the next retry
+  private async requestClassification(prompt: string): Promise<unknown> {
+    const model = classifyModelPause.isActive() ? this.model : this.classifyModel
+    try {
+      return await this.requestGeminiJson({
+        prompt, responseSchema: CLASSIFY_RESPONSE_SCHEMA, model, thinkingLevel: CLASSIFY_THINKING_LEVEL,
+      })
+    } catch (error) {
+      if (model !== this.model && isTemporaryLlmError(error)) {
+        console.warn(`[llm] ${model} is unavailable, classifying with ${this.model} for now:`, error)
+        classifyModelPause.start()
+      }
+      throw error
+    }
   }
 
   private async requestGeminiJson({ prompt, responseSchema, model, thinkingLevel }: GeminiJsonRequest): Promise<unknown> {

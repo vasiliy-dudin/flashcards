@@ -50,8 +50,23 @@ describe('retryWithBackoff', () => {
 
     await expect(
       retryWithBackoff(operation, { maxAttempts: 5, isRetryable: () => false }),
-    ).rejects.toThrow('not retryable')
+    ).rejects.toThrow('failed after 1 attempts: not retryable')
     expect(attempts).toBe(1)
+  })
+
+  it('does not start a retry after the latest start time', async () => {
+    const operation = vi.fn(async (): Promise<never> => {
+      await new Promise(resolve => setTimeout(resolve, 5_000))
+      throw new Error('slow failure')
+    })
+
+    // Attempts start at 0 s and about 7 s; the third would start at about 16 s
+    const promise = retryWithBackoff(operation, { maxAttempts: 5, isRetryable: () => true, latestRetryStartMs: 10_000 })
+    const assertion = expect(promise).rejects.toThrow('2 attempts')
+    await vi.runAllTimersAsync()
+    await assertion
+
+    expect(operation).toHaveBeenCalledTimes(2)
   })
 
   it('rejects immediately with a clear error when maxAttempts is less than 1, without calling fn', async () => {

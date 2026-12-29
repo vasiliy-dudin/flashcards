@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { GeminiProvider, createLlmProvider, GEMINI_REQUEST_TIMEOUT_MS, LlmHttpError } from './llm.js'
+import { GeminiProvider, createLlmProvider, GEMINI_REQUEST_TIMEOUT_MS, isTemporaryLlmError, LlmHttpError } from './llm.js'
+import { CLASSIFY_MODEL_PAUSE_MS, classifyModelPause } from './modelPause.js'
 
 const MOCK_WORD = 'serendipity'
 
@@ -190,10 +191,45 @@ function mockGeminiText(text: string): void {
 describe('GeminiProvider.classifyCardsBatch', () => {
   beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn())
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
   })
 
   afterEach(() => {
+    classifyModelPause.reset()
+    vi.useRealTimers()
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it.each([
+    ['is overloaded', new LlmHttpError(503, 'Service Unavailable')],
+    ['does not answer', new DOMException('The operation was aborted due to timeout', 'TimeoutError')],
+  ])('uses the dictionary model for a while after the classify model %s', async (_case, error) => {
+    vi.useFakeTimers()
+    vi.mocked(fetch).mockRejectedValueOnce(error)
+    const provider = new GeminiProvider('test-key', 'dictionary-model', 'classify-model')
+
+    await expect(provider.classifyCardsBatch(CLASSIFY_ITEMS, [])).rejects.toBe(error)
+    mockGeminiText(JSON.stringify(CLASSIFY_RESULT))
+    await expect(provider.classifyCardsBatch(CLASSIFY_ITEMS, [])).resolves.toEqual(CLASSIFY_RESULT)
+    vi.advanceTimersByTime(CLASSIFY_MODEL_PAUSE_MS)
+    mockGeminiText(JSON.stringify(CLASSIFY_RESULT))
+    await provider.classifyCardsBatch(CLASSIFY_ITEMS, [])
+
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual([
+      expect.stringContaining('/classify-model:'),
+      expect.stringContaining('/dictionary-model:'),
+      expect.stringContaining('/classify-model:'),
+    ])
+  })
+
+  it('keeps the classify model after an error another attempt would not fix', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce({ ok: false, status: 400, statusText: 'Bad Request' } as Response)
+
+    await expect(new GeminiProvider('test-key', 'dictionary-model', 'classify-model').classifyCardsBatch(CLASSIFY_ITEMS, []))
+      .rejects.toBeInstanceOf(LlmHttpError)
+
+    expect(classifyModelPause.isActive()).toBe(false)
   })
 
   it('returns the parsed results in one request', async () => {
@@ -246,6 +282,19 @@ describe('GeminiProvider.classifyCardsBatch', () => {
 
     await expect(new GeminiProvider('test-key').classifyCardsBatch(CLASSIFY_ITEMS, []))
       .rejects.toBeInstanceOf(LlmHttpError)
+  })
+})
+
+describe('isTemporaryLlmError', () => {
+  it.each([
+    [new LlmHttpError(429, ''), true],
+    [new LlmHttpError(503, ''), true],
+    [new DOMException('', 'TimeoutError'), true],
+    [new TypeError('fetch failed'), true],
+    [new LlmHttpError(400, ''), false],
+    [new Error('Unexpected classification response shape'), false],
+  ])('%s -> %s', (error, expected) => {
+    expect(isTemporaryLlmError(error)).toBe(expected)
   })
 })
 

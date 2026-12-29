@@ -4,6 +4,8 @@ const MAX_JITTER_MS = 250
 export interface RetryOptions {
   maxAttempts: number
   isRetryable: (error: unknown) => boolean
+  /** No retry starts later than this after the first attempt started */
+  latestRetryStartMs?: number
 }
 
 function backoffDelay(attempt: number): number {
@@ -17,24 +19,28 @@ function delay(ms: number): Promise<void> {
 }
 
 export async function retryWithBackoff<T>(fn: () => Promise<T>, options: RetryOptions): Promise<T> {
-  const { maxAttempts, isRetryable } = options
+  const { maxAttempts, isRetryable, latestRetryStartMs = Infinity } = options
   if (maxAttempts < 1) {
     throw new Error('retryWithBackoff: maxAttempts must be at least 1')
   }
+  const startedAt = Date.now()
   let lastError: unknown
+  let attempt = 1
 
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+  for (; ; attempt++) {
     try {
       return await fn()
     } catch (error) {
       lastError = error
-      if (attempt === maxAttempts || !isRetryable(error)) {
+      const retryDelay = backoffDelay(attempt)
+      const isTooLate = Date.now() - startedAt + retryDelay > latestRetryStartMs
+      if (attempt === maxAttempts || !isRetryable(error) || isTooLate) {
         break
       }
-      await delay(backoffDelay(attempt))
+      await delay(retryDelay)
     }
   }
 
   const lastMessage = lastError instanceof Error ? lastError.message : String(lastError)
-  throw new Error(`retryWithBackoff: failed after ${maxAttempts} attempts: ${lastMessage}`, { cause: lastError })
+  throw new Error(`retryWithBackoff: failed after ${attempt} attempts: ${lastMessage}`, { cause: lastError })
 }
