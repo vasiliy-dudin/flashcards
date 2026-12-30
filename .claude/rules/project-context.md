@@ -121,13 +121,16 @@ show a clear message, do not crash, do not silently skip audio.
       │                           # CardListPage: the card list shared by every list view
       │                           #   (filters, Select all, bulk actions, grouping, detail)
       │                           # Sidebar*: sections of AppSidebar (search, decks, categories, tags)
-      views/                      # Route-level: Inbox, Deck, Tag, Category, Untagged, Settings
+      │                           # CardFilterControls, CardViewControls: its toolbar, in AppDrawer on phones
+      │                           # ReviewCard, ReviewActions: the card and the buttons of the Review screen
+      │                           # Settings*: sections of the Settings page (shared styles in styles/settings.scss)
+      views/                      # Route-level: Inbox (the Review screen), Deck, Tag, Category, Untagged, Settings
       stores/                     # Pinia stores (cards, decks, tags, ui) — client cache
-      composables/                # useBulkCardActions, useBulkClassify, useOnline
-      utils/                      # card-filters (tag/category/keyword), card-groups (by verb), sorting…
-      lib/                        # offline store, sync, card-classification (single card)
+      composables/                # useReviewSession, useCardActions (one card), useBulkCardActions, useBulkClassify, useCardFilters, useIsMobile, usePageTitle…
+      utils/                      # card-filters (search/tag/category/keyword), card-groups (by verb), reviewShortcut…
+      lib/                        # offline store, sync, save-review, card-classification (single card), toast
       api/                        # Thin fetch wrappers → backend endpoints
-      styles/                     # tokens.scss (app-only tokens), layout.scss
+      styles/                     # tokens.scss (app-only tokens), layout.scss, sidebar.scss, settings.scss
       web-awesome.ts              # Theme CSS, registered wa-* components, local icon library
       main.ts
       App.vue
@@ -197,24 +200,30 @@ verbs, tags, Untagged, and the options of the list filters.
 
 All list views are one component, `CardListPage`, given a different set of cards.
 
-- Filter bar: text search, archived, tags, categories (with "Not classified"), keyword.
+- Filter bar: text search (word and translation), archived, tags, categories (with "Not classified"), keyword.
   Keyword lists the words of multi-word cards found on 2+ cards: the leading verb in its base form,
   particles (up, out) and other words (time); articles, pronouns and object slots are left out.
   Filters of different kinds combine with AND, values inside one filter with OR.
 - "Select all" selects every card the filters show; bulk actions work on the selection,
-  including "Classify with AI".
+  including "Move to deck" and "Classify with AI".
 - "Group by verb" splits the list into sections by the verb an expression starts with,
   largest first; verbs with one card and cards without a verb go to "Other".
 - Two display modes: Grid and Table. Switchable via toolbar toggle.
   Architecture must allow adding more view types later without major refactor.
+- On phones the search stays on the page; the other filters, sorting and view options open in a bottom
+  drawer behind "Filters (n)". The selection toolbar keeps "Send to review" and "Delete", the rest is under "More".
+- When filters hide every card, the page says so and offers "Clear filters".
+- The word is a real button, so cards open from the keyboard in both views.
 - Sorting in table view (word, created date, due date, interval).
 
-### Inbox (Review Session)
+### Review (Review Session, `InboxView`)
 
 - Shows cards due by the end of the user's local day across all decks, in this order:
   learning steps due within 20 minutes, review cards (most overdue first), new cards up to the daily limit.
 - The daily new-card limit counts new cards already started today (from the review log, all devices).
-- One card at a time: front shown → user recalls → reveals back.
+- One card at a time: front shown → user recalls → reveals back. Tags and categories appear only with the
+  answer, because they can give it away.
+- Keyboard: Space shows the answer, 1–4 grade it.
 - Four response buttons: **Again / Hard / Good / Easy** (FSRS grades 1–4), each showing when the card would return.
 - A card sent to a learning step (1m / 10m) or relearning step (10m) comes back in the same session.
 
@@ -247,7 +256,7 @@ once enough history exists (ts-fsrs optimizer guide).
 - **Shared (server, `app_settings` table):** target retention, FSRS parameters, max interval,
   fuzzing, retire cards, review in reverse, new cards per day, AI prompt.
   The first device to connect after the table appears seeds it with its own values.
-- **Per device (localStorage):** theme, table columns (Categories off by default), show translation,
+- **Per device (localStorage):** theme, grid or table view, table columns (Categories off by default), show translation,
   auto-play audio.
 
 ### Tagging
@@ -266,6 +275,12 @@ The user fills in:
 - **Translation / Definition** (required — their own translation or meaning)
 - **Examples** (optional — their own example sentences, one per line)
 - **Tags** (optional — hierarchical, `/`-separated)
+- **Deck** (the page's deck, otherwise the first one; hidden while there are no decks)
+- **Add to review** (on by default; off saves the card without scheduling it)
+
+A toast confirms the save and names the deck.
+
+The edit dialog has the same deck field; a card without a deck shows "No deck" there until one is picked.
 
 On submit the frontend:
 1. Calls `POST /api/cards` with the user fields and a New FSRS state → the server saves the card
