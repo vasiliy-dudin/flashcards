@@ -1,5 +1,5 @@
 <template>
-  <wa-input :value="modelValue" :size="size" @input="onInput" @change="onChange">
+  <wa-input :value="modelValue" :size="size" :autofocus.attr="autofocus ? '' : null" @input="onInput" @change="onChange">
     <span v-if="$slots.end" slot="end"><slot name="end" /></span>
   </wa-input>
 </template>
@@ -7,9 +7,11 @@
 <script setup lang="ts">
 import WaInput from '@awesome.me/webawesome/dist/components/input/input.js'
 
-const { size = 'm' } = defineProps<{
+const { size = 'm', autofocus = false } = defineProps<{
   modelValue: string
   size?: 's' | 'm'
+  /** Set as an attribute (.attr): wa-dialog looks for it, while Vue would set only the property. */
+  autofocus?: boolean
 }>()
 const emit = defineEmits<{
   'update:modelValue': [value: string]

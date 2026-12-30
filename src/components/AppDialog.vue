@@ -37,9 +37,12 @@ const dialogEl = ref<WaDialog | null>(null)
 // which may still hold its old value until Vue re-renders.
 let isClosingFromCode = false
 
-// Parents mount the dialog with v-if, so it opens on mount to play the show animation.
+// Parents mount the dialog with v-if, so it opens on mount. It opens a frame later, once wa-dialog has
+// rendered: one that is open before its first render skips the show animation and autofocus.
 onMounted(() => {
-  if (dialogEl.value) dialogEl.value.open = true
+  requestAnimationFrame(() => {
+    if (dialogEl.value) dialogEl.value.open = true
+  })
 })
 
 /** Starts the hide animation; `closed` follows when it ends. */
