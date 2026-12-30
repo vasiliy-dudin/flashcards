@@ -1,0 +1,69 @@
+// Shared by the sections of the Settings page, which are separate components,
+// so these cannot live in one component's scoped styles.
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wa-space-m);
+  border: var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border);
+  border-radius: var(--wa-border-radius-l);
+  padding: var(--wa-space-l);
+}
+
+.settings-section__title {
+  margin-bottom: var(--wa-space-2xs);
+}
+
+.settings-field {
+  display: flex;
+  align-items: center;
+  gap: var(--wa-space-m);
+  justify-content: space-between;
+}
+
+.settings-field__button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+// Separates an item from the one above it inside a section.
+.settings-item {
+  border-top: var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border);
+  padding-top: var(--wa-space-m);
+}
+
+.settings-item--number::part(input-wrapper) {
+  // Wide enough for four-digit values plus the field's own padding and suffix.
+  max-inline-size: 12rem;
+}
+
+// Label and hint match wa-input's own, so the other rows read like the fields.
+.settings-label {
+  font-size: var(--wa-font-size-m);
+  font-weight: var(--wa-form-control-label-font-weight);
+  line-height: var(--wa-form-control-label-line-height);
+  color: var(--wa-form-control-label-color);
+  margin-bottom: var(--wa-space-xs);
+}
+
+.settings-hint {
+  font-size: var(--wa-font-size-smaller);
+  font-weight: var(--wa-form-control-hint-font-weight);
+  line-height: var(--wa-form-control-hint-line-height);
+  color: var(--wa-form-control-hint-color);
+  // Keeps descriptions at a readable line length next to their control.
+  max-width: 60ch;
+}
+
+.settings-note {
+  font-size: var(--wa-font-size-2xs);
+  color: var(--wa-color-text-quiet);
+
+  &--pending {
+    color: var(--wa-color-warning-on-quiet);
+  }
+
+  &--error {
+    color: var(--wa-color-danger-on-quiet);
+  }
+}
