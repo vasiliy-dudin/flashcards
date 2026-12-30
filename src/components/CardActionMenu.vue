@@ -49,16 +49,9 @@ import WaDropdown from '@awesome.me/webawesome/dist/components/dropdown/dropdown
 import WaDropdownItem from '@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js'
 import { WaSelectEvent } from '@awesome.me/webawesome/dist/events/select.js'
 import type { Card } from '../types'
-import {
-  updateCard as updateCardApi,
-  deleteCard as deleteCardApi,
-  generateContent as generateContentApi,
-  resetProgress as resetProgressApi,
-} from '../api/cards'
+import { useCardActions } from '../composables/useCardActions'
 import { classifyCard } from '../lib/card-classification'
 import { useCardsStore } from '../stores/cards'
-import { useTagsStore } from '../stores/tags'
-import { useSettingsStore } from '../stores/settings'
 
 const MENU_ACTION = {
   edit: 'edit',
@@ -86,12 +79,9 @@ const emit = defineEmits<{
 }>()
 
 const cardsStore = useCardsStore()
-const tagsStore = useTagsStore()
-const settingsStore = useSettingsStore()
+const { isUpdating, isDeleting, toggleReview, resetProgress, toggleArchive, generateContent, deleteCard } = useCardActions(() => card)
 
 const showDeleteConfirm = ref(false)
-const isUpdating = ref(false)
-const isDeleting = ref(false)
 const dropdownEl = ref<WaDropdown | null>(null)
 const isClassifying = computed<boolean>(() => cardsStore.pendingClassificationIds.has(card.id))
 
@@ -109,16 +99,16 @@ function onSelect(event: Event): void {
       emit('edit')
       return
     case MENU_ACTION.toggleReview:
-      void onToggleReview()
+      void runUpdate(toggleReview)
       return
     case MENU_ACTION.resetProgress:
-      void onResetProgress()
+      void runUpdate(resetProgress)
       return
     case MENU_ACTION.toggleArchive:
-      void onToggleArchive()
+      void runUpdate(toggleArchive)
       return
     case MENU_ACTION.generateContent:
-      void onGenerateContent()
+      void runUpdate(generateContent)
       return
     case MENU_ACTION.classify:
       void onClassify()
@@ -138,63 +128,9 @@ function onSelect(event: Event): void {
   }
 }
 
-async function onToggleReview(): Promise<void> {
-  if (isUpdating.value) return
-  isUpdating.value = true
-  try {
-    const updated = await updateCardApi(card.id, { inReview: !card.inReview })
-    cardsStore.updateCard(card.id, { inReview: updated.inReview })
-    emit('updated', updated)
-  } catch (err) {
-    console.error('[CardActionMenu] toggleReview failed:', card.id, err)
-  } finally {
-    isUpdating.value = false
-  }
-}
-
-async function onResetProgress(): Promise<void> {
-  if (isUpdating.value) return
-  isUpdating.value = true
-  try {
-    const updated = await resetProgressApi(card.id)
-    cardsStore.updateCard(card.id, updated)
-    emit('updated', updated)
-  } catch (err) {
-    console.error('[CardActionMenu] resetProgress failed:', card.id, err)
-  } finally {
-    isUpdating.value = false
-  }
-}
-
-async function onToggleArchive(): Promise<void> {
-  if (isUpdating.value) return
-  isUpdating.value = true
-  try {
-    const updated = await updateCardApi(card.id, { archived: !card.archived })
-    cardsStore.updateCard(card.id, { archived: updated.archived })
-    emit('updated', updated)
-  } catch (err) {
-    console.error('[CardActionMenu] toggleArchive failed:', card.id, err)
-  } finally {
-    isUpdating.value = false
-  }
-}
-
-async function onGenerateContent(): Promise<void> {
-  if (isUpdating.value) return
-  isUpdating.value = true
-  cardsStore.startGenerating(card.id)
-  const customPrompt = settingsStore.settings.aiPrompt.trim() || undefined
-  try {
-    const updated = await generateContentApi(card.id, customPrompt)
-    cardsStore.updateCard(card.id, { dictionary: updated.dictionary, aiExample: updated.aiExample })
-    emit('updated', updated)
-  } catch (err) {
-    console.error('[CardActionMenu] generateContent failed:', card.id, err)
-  } finally {
-    cardsStore.stopGenerating(card.id)
-    isUpdating.value = false
-  }
+async function runUpdate(action: () => Promise<Card | null>): Promise<void> {
+  const updated = await action()
+  if (updated !== null) emit('updated', updated)
 }
 
 // An explicit request, so it also reclassifies a classified or manually edited card. It only updates the
@@ -203,21 +139,12 @@ async function onClassify(): Promise<void> {
   await classifyCard(card.id, true)
 }
 
+// After a failure the menu stays open on its confirmation, ready for another try
 async function handleDelete(): Promise<void> {
-  isDeleting.value = true
-  try {
-    await deleteCardApi(card.id)
-    card.tags.forEach(tag => tagsStore.decrementTag(tag))
-    cardsStore.removeCard(card.id)
-    closeMenu()
-    emit('deleted')
-  } catch (err) {
-    console.error('[CardActionMenu] delete failed:', card.id, err)
-  } finally {
-    isDeleting.value = false
-  }
+  if (!await deleteCard()) return
+  closeMenu()
+  emit('deleted')
 }
-
 </script>
 
 <style lang="scss" scoped>
