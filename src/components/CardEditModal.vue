@@ -21,6 +21,15 @@
         :disabled="isSaving"
       />
 
+      <AppSelect
+        v-if="deckOptions.length > 0"
+        v-model="selectedDeckId"
+        label="Deck"
+        placeholder="No deck"
+        :options="deckOptions"
+        :disabled="isSaving"
+      />
+
       <CategoryCheckboxes v-model="categories" :disabled="isSaving" />
 
       <wa-callout v-if="error" variant="danger" size="s">{{ error }}</wa-callout>
@@ -42,6 +51,7 @@
 <script setup lang="ts">
 import { ref, computed, useId, useTemplateRef } from 'vue'
 import { useCardsStore } from '../stores/cards'
+import { useDecksStore } from '../stores/decks'
 import { useTagsStore } from '../stores/tags'
 import { updateCard as updateCardApi } from '../api/cards'
 import type { Card } from '../types'
@@ -51,6 +61,7 @@ import TagsInput from './TagsInput.vue'
 import AppButton from './AppButton.vue'
 import AppDialog from './AppDialog.vue'
 import AppInput from './AppInput.vue'
+import AppSelect, { type SelectOption } from './AppSelect.vue'
 import AppTextarea from './AppTextarea.vue'
 
 const props = defineProps<{ card: Card }>()
@@ -60,6 +71,7 @@ const emit = defineEmits<{
 }>()
 
 const cardsStore = useCardsStore()
+const decksStore = useDecksStore()
 const tagsStore = useTagsStore()
 
 const dialog = useTemplateRef<InstanceType<typeof AppDialog>>('dialog')
@@ -72,6 +84,9 @@ const word = ref(props.card.word)
 const definition = ref(props.card.definition)
 const examples = ref(props.card.examples.join('\n'))
 const tags = ref<string[]>([...props.card.tags])
+const deckOptions = computed<SelectOption<string>[]>(() => decksStore.decks.map(deck => ({ value: deck.id, label: deck.name })))
+// Empty for a card without a deck: it stays so until the user picks one
+const selectedDeckId = ref(props.card.deckId)
 // Normalized up front, so a card without categories (cached by an older version) starts at General
 const initialCategories = normalizeCategories(props.card.categories)
 const categories = ref<WordCategory[]>(initialCategories)
@@ -100,6 +115,7 @@ async function handleSubmit(): Promise<void> {
       definition: trimmedDefinition,
       examples: examples.value.split('\n').map(s => s.trim()).filter(Boolean),
       tags: tags.value,
+      deckId: selectedDeckId.value,
       // Sent only when changed: the server takes sent categories as a manual choice and keeps AI off them
       ...(haveCategoriesChanged() ? { categories: categories.value } : {}),
     })

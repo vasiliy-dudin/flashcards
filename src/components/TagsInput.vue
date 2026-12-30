@@ -88,9 +88,10 @@ function onFocus(): void {
   inputFocused.value = true
 }
 
+// A tag typed but not confirmed with Enter is kept, e.g. when the user goes straight to the save button
 function onBlur(): void {
   inputFocused.value = false
-  draft.value = ''
+  confirmDraft()
 }
 
 function onContainerClick(e: MouseEvent): void {
@@ -116,6 +117,8 @@ function selectSuggestion(suggestion: string): void {
     emit('update:modelValue', [...props.modelValue, suggestion])
   }
   activeIndex.value = -1
+  // The typed beginning was only a search for the suggestion; blur would add it as a tag of its own
+  draft.value = ''
   inputRef.value?.blur()
 }
 
