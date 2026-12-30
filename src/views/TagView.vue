@@ -12,6 +12,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
+import { usePageTitle } from '../composables/usePageTitle'
 import { useCardsStore } from '../stores/cards'
 import type { Card } from '../types'
 import { cardMatchesTags } from '../utils/card-filters'
@@ -25,5 +26,6 @@ const tagName = computed<string>(() => {
   const raw = Array.isArray(name) ? name[0] : name
   return decodeURIComponent(raw)
 })
+usePageTitle(() => tagName.value)
 const tagCards = computed<Card[]>(() => cardsStore.cards.filter(card => cardMatchesTags(card, [tagName.value])))
 </script>

@@ -25,6 +25,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { usePageTitle } from '../composables/usePageTitle'
 import { useAuthStore } from '../stores/auth'
 import { loadAllData } from '../loadAllData'
 import AppButton from '../components/AppButton.vue'
@@ -32,6 +33,7 @@ import AppInput from '../components/AppInput.vue'
 
 const authStore = useAuthStore()
 const router = useRouter()
+usePageTitle(() => 'Sign in')
 
 const password = ref('')
 const error = ref('')
