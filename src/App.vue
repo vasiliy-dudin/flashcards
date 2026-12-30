@@ -15,6 +15,7 @@
     <main class="app-main">
       <router-view />
     </main>
+    <wa-toast placement="bottom-end" />
   </template>
   <router-view v-else />
 </template>

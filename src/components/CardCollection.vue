@@ -3,26 +3,19 @@
     <CardGrid v-if="viewMode === 'grid'" v-model:selectedIds="selectedIds" :cards="cards" @open="emit('open', $event)" />
     <CardTable v-else v-model:selectedIds="selectedIds" :cards="cards" @open="emit('open', $event)" />
   </template>
-  <p v-else-if="groups.length === 0" class="card-collection__empty">No cards here yet.</p>
   <template v-else>
-    <section v-for="(group, index) in groups" :key="group.key" class="card-collection__group">
-      <h3 class="section-label">{{ group.label }} · {{ group.cards.length }}</h3>
+    <section v-for="group in groups" :key="group.key" class="card-collection__group">
+      <h2 class="section-label">{{ group.label }} · {{ group.cards.length }}</h2>
       <CardGrid v-if="viewMode === 'grid'" v-model:selectedIds="selectedIds" :cards="group.cards" @open="emit('open', $event)" />
-      <CardTable
-        v-else
-        v-model:selectedIds="selectedIds"
-        :cards="group.cards"
-        :show-column-picker="index === 0"
-        @open="emit('open', $event)"
-      />
+      <CardTable v-else v-model:selectedIds="selectedIds" :cards="group.cards" @open="emit('open', $event)" />
     </section>
   </template>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { CardGrouping, ViewMode } from '../stores/ui'
-import type { Card } from '../types'
+import type { CardGrouping } from '../stores/ui'
+import type { Card, ViewMode } from '../types'
 import { groupCardsByVerb, type CardGroup } from '../utils/card-groups'
 import CardGrid from './CardGrid.vue'
 import CardTable from './CardTable.vue'
@@ -45,11 +38,5 @@ const groups = computed<CardGroup[] | null>(() => (groupBy === 'verb' ? groupCar
   display: flex;
   flex-direction: column;
   gap: var(--wa-space-xs);
-}
-
-.card-collection__empty {
-  font-size: var(--wa-font-size-s);
-  color: var(--wa-color-text-quiet);
-  font-style: italic;
 }
 </style>

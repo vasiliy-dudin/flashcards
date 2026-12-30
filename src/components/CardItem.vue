@@ -5,7 +5,8 @@
     @click="emit('open', card)"
   >
     <header class="card-item__header">
-      <span class="card-item__word">{{ card.word }}</span>
+      <!-- The click bubbles to the tile, which opens the card -->
+      <button type="button" class="text-button card-item__word">{{ card.word }}</button>
       <wa-badge
         class="card-item__badge"
         :variant="DUE_BADGE_STYLE[dueBadge.variant].variant"
@@ -51,7 +52,7 @@
 import { computed, ref } from 'vue'
 import type { Card } from '../types'
 import { formatDate } from '../utils/formatDate'
-import { getCardDueStatus, isCardInReview, NOT_IN_REVIEW_LABEL } from '../utils/cardStatus'
+import { getCardDueStatus, getDaysOverdue, isCardInReview, NOT_IN_REVIEW_LABEL } from '../utils/cardStatus'
 import { useSettingsStore } from '../stores/settings'
 import { useCardsStore } from '../stores/cards'
 import AppButton from './AppButton.vue'
@@ -78,8 +79,9 @@ function leafSegment(tagPath: string): string {
   return tagPath.split('/').at(-1) ?? tagPath
 }
 
-const DUE_BADGE_STYLE: Record<DueBadge['variant'], { variant: 'danger' | 'warning' | 'neutral'; appearance: 'filled' | 'outlined' }> = {
-  overdue: { variant: 'danger', appearance: 'filled' },
+const DUE_BADGE_STYLE: Record<DueBadge['variant'], { variant: 'warning' | 'neutral'; appearance: 'filled' | 'outlined' }> = {
+  // Neutral: after a break most cards are overdue, and red on all of them would stand out from nothing
+  overdue: { variant: 'neutral', appearance: 'filled' },
   due: { variant: 'warning', appearance: 'filled' },
   future: { variant: 'neutral', appearance: 'filled' },
   // Outlined instead of filled so it reads as "no schedule" rather than another due date
@@ -89,7 +91,7 @@ const DUE_BADGE_STYLE: Record<DueBadge['variant'], { variant: 'danger' | 'warnin
 const dueBadge = computed<DueBadge>(() => {
   if (!isCardInReview(card)) return { label: NOT_IN_REVIEW_LABEL, variant: 'inactive' }
   const status = getCardDueStatus(card.dueDate)
-  if (status === 'overdue') return { label: 'Overdue', variant: 'overdue' }
+  if (status === 'overdue') return { label: `${getDaysOverdue(card.dueDate)}d overdue`, variant: 'overdue' }
   if (status === 'due') return { label: 'Due today', variant: 'due' }
   return { label: formatDate(card.dueDate), variant: 'future' }
 })

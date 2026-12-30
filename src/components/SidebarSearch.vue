@@ -18,6 +18,7 @@ import { computed, ref } from 'vue'
 import { useCardsStore } from '../stores/cards'
 import { useDecksStore } from '../stores/decks'
 import type { Card } from '../types'
+import { cardMatchesSearch } from '../utils/card-filters'
 import CardDetailModal from './CardDetailModal.vue'
 import SearchInput from './SearchInput.vue'
 
@@ -34,11 +35,8 @@ const openCard = computed<Card | undefined>(() => (openCardId.value ? cardsStore
 const deckNameById = computed(() => new Map(decksStore.decks.map(deck => [deck.id, deck.name])))
 
 const searchResults = computed<Card[]>(() => {
-  const query = searchQuery.value.trim().toLowerCase()
-  if (!query) return []
-  return cardsStore.cards
-    .filter(card => card.word.toLowerCase().includes(query) || card.definition.toLowerCase().includes(query))
-    .slice(0, MAX_SEARCH_RESULTS)
+  if (!searchQuery.value.trim()) return []
+  return cardsStore.cards.filter(card => cardMatchesSearch(card, searchQuery.value)).slice(0, MAX_SEARCH_RESULTS)
 })
 
 function selectResult(card: Card): void {

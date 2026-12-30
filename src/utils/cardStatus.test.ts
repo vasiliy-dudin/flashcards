@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getCardDueStatus, isCardInReview } from './cardStatus'
+import { getCardDueStatus, getDaysOverdue, isCardInReview } from './cardStatus'
 
 function offsetDate(days: number): string {
   const d = new Date()
@@ -27,6 +27,18 @@ describe('getCardDueStatus', () => {
 
   it('returns "future" for a date far in the future', () => {
     expect(getCardDueStatus('2099-12-31')).toBe('future')
+  })
+})
+
+describe('getDaysOverdue', () => {
+  it('counts whole days since the due date', () => {
+    expect(getDaysOverdue(offsetDate(-1))).toBe(1)
+    expect(getDaysOverdue(offsetDate(-15))).toBe(15)
+  })
+
+  it('is zero for today and later', () => {
+    expect(getDaysOverdue(offsetDate(0))).toBe(0)
+    expect(getDaysOverdue(offsetDate(3))).toBe(0)
   })
 })
 

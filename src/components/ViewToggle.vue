@@ -18,8 +18,7 @@
 
 <script setup lang="ts">
 import WaRadioGroup from '@awesome.me/webawesome/dist/components/radio-group/radio-group.js'
-import { VIEW_MODES } from '../stores/ui'
-import type { ViewMode } from '../stores/ui'
+import { VIEW_MODES, type ViewMode } from '../types'
 
 defineProps<{ modelValue: ViewMode }>()
 const emit = defineEmits<{ 'update:modelValue': [value: ViewMode] }>()

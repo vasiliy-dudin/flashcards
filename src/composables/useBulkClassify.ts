@@ -3,6 +3,7 @@ import { classifyCards, fetchAllCards } from '../api/cards'
 import { applyClassifiedCards, CLASSIFY_FAILED_MESSAGE } from '../lib/card-classification'
 import { useCardsStore } from '../stores/cards'
 import type { Card } from '../types'
+import { countCards } from '../utils/count-cards'
 
 /**
  * Cards per request: matches the server's default AI batch (GEMINI_BATCH_SIZE), so a request makes one AI call.
@@ -37,10 +38,6 @@ interface UseBulkClassify {
   summary: Ref<BulkClassifySummary | null>
   isRunning: ComputedRef<boolean>
   classifySelected: (ids: readonly string[], force?: boolean) => Promise<void>
-}
-
-function countCards(count: number): string {
-  return `${count} card${count === 1 ? '' : 's'}`
 }
 
 function splitIntoChunks<T>(items: readonly T[], size: number): T[][] {

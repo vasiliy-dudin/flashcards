@@ -1,29 +1,22 @@
 <template>
   <div v-if="selectedIds.size > 0" class="card-bulk-toolbar">
     <span class="card-bulk-toolbar__count">{{ selectedIds.size }} selected</span>
-    <AppButton size="s" :disabled="isBulkLoading" @click="sendToReview">Send to review</AppButton>
-    <AppButton size="s" :disabled="isBulkLoading" @click="removeFromReview">Remove from review</AppButton>
-    <AppButton size="s" :disabled="isBulkLoading" @click="pendingConfirmation = 'reset'">Reset progress</AppButton>
-    <AppButton size="s" :disabled="isBulkLoading" @click="generateAiData">Generate AI data</AppButton>
     <AppButton
+      v-for="action in visibleActions"
+      :key="action.label"
       size="s"
-      :disabled="isBulkLoading || isClassifying || !isOnline"
-      title="Classify the selected cards that are not classified yet"
-      @click="classifySelection(false)"
-    >Classify with AI</AppButton>
-    <AppButton
-      size="s"
-      :disabled="isBulkLoading || isClassifying || !isOnline"
-      title="Classify all selected cards again, replacing their categories"
-      @click="isConfirmingReclassify = true"
-    >Reclassify with AI</AppButton>
-    <AppButton variant="danger" size="s" :disabled="isBulkLoading" @click="pendingConfirmation = 'delete'">Delete</AppButton>
-    <AppButton size="s" @click="selectedIds = new Set()">Clear</AppButton>
-    <div v-if="isConfirmingReclassify" class="card-bulk-toolbar__confirm" role="alert">
-      <span>Reclassify {{ countCards(selectedIds.size) }} with AI? Their categories are replaced, including ones you set by hand.</span>
-      <AppButton size="s" @click="isConfirmingReclassify = false">Cancel</AppButton>
-      <AppButton variant="brand" appearance="accent" size="s" @click="classifySelection(true)">Reclassify</AppButton>
-    </div>
+      :variant="action.isDanger ? 'danger' : 'neutral'"
+      :disabled="action.disabled"
+      :title="action.title"
+      @click="action.run"
+    >{{ action.label }}</AppButton>
+    <wa-dropdown v-if="menuActions.length > 0" size="s" placement="bottom-end" @wa-select="onMenuSelect">
+      <wa-button slot="trigger" size="s" appearance="outlined" with-caret>More</wa-button>
+      <wa-dropdown-item v-for="action in menuActions" :key="action.label" :value="action.label" :disabled="action.disabled">
+        {{ action.label }}
+      </wa-dropdown-item>
+    </wa-dropdown>
+    <AppButton size="s" appearance="plain" @click="selectedIds = new Set()">Clear</AppButton>
   </div>
   <ConfirmDialog
     v-if="pendingConfirmation === 'delete'"
@@ -39,7 +32,20 @@
     @confirm="runConfirmed(resetProgress)"
     @cancel="pendingConfirmation = null"
   >They will become new again, and their intervals and due dates will start over. This cannot be undone.</ConfirmDialog>
-  <wa-callout v-if="bulkGenerateError" variant="danger" size="s">{{ bulkGenerateError }}</wa-callout>
+  <ConfirmDialog
+    v-if="pendingConfirmation === 'reclassify'"
+    :label="`Reclassify ${countCards(selectedIds.size)} with AI?`"
+    confirm-label="Reclassify"
+    @confirm="classifySelection(true)"
+    @cancel="pendingConfirmation = null"
+  >Their categories will be replaced, including ones you set by hand.</ConfirmDialog>
+  <MoveToDeckDialog
+    v-if="pendingConfirmation === 'move'"
+    :label="`Move ${countCards(selectedIds.size)} to a deck`"
+    @move="deckId => runConfirmed(() => moveToDeck(deckId))"
+    @cancel="pendingConfirmation = null"
+  />
+  <wa-callout v-if="bulkError" variant="danger" size="s" role="alert">{{ bulkError }}</wa-callout>
   <wa-callout v-if="classifyProgress" variant="brand" size="s" role="status">
     <wa-spinner slot="icon" />
     Classifying with AI… {{ classifyProgress.done }} of {{ classifyProgress.total }} cards
@@ -48,21 +54,40 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import WaDropdownItem from '@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js'
+import { WaSelectEvent } from '@awesome.me/webawesome/dist/events/select.js'
 import { useBulkCardActions } from '../composables/useBulkCardActions'
 import { useBulkClassify } from '../composables/useBulkClassify'
+import { useIsMobile } from '../composables/useIsMobile'
 import { useOnline } from '../composables/useOnline'
+import { useDecksStore } from '../stores/decks'
+import { countCards } from '../utils/count-cards'
 import AppButton from './AppButton.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
+import MoveToDeckDialog from './MoveToDeckDialog.vue'
+
+interface BulkAction {
+  label: string
+  title?: string
+  disabled: boolean
+  isDanger?: boolean
+  /** Stays a button on a phone, where the other actions move to the More menu */
+  isPrimary?: boolean
+  run: () => void
+}
 
 const selectedIds = defineModel<Set<string>>('selectedIds', { required: true })
 
 const { isOnline } = useOnline()
+const isMobile = useIsMobile()
+const decksStore = useDecksStore()
 const {
   isBulkLoading,
-  bulkGenerateError,
+  bulkError,
   sendToReview,
   removeFromReview,
+  moveToDeck,
   resetProgress,
   generateAiData,
   deleteSelected,
@@ -74,29 +99,61 @@ const {
   classifySelected,
 } = useBulkClassify()
 
-const isConfirmingReclassify = ref(false)
-/** Action waiting for the user's answer in a dialog, because it cannot be undone */
-const pendingConfirmation = ref<'delete' | 'reset' | null>(null)
+/** Action waiting for the user's answer in a dialog: it cannot be undone, or needs a deck to move to */
+const pendingConfirmation = ref<'delete' | 'reset' | 'reclassify' | 'move' | null>(null)
+
+const actions = computed<BulkAction[]>(() => {
+  const isBusy = isBulkLoading.value
+  const cannotClassify = isBusy || isClassifying.value || !isOnline.value
+  return [
+    { label: 'Send to review', disabled: isBusy, isPrimary: true, run: sendToReview },
+    { label: 'Remove from review', disabled: isBusy, run: removeFromReview },
+    {
+      label: 'Move to deck',
+      title: decksStore.decks.length === 0 ? 'Create a deck first' : undefined,
+      disabled: isBusy || decksStore.decks.length === 0,
+      run: () => { pendingConfirmation.value = 'move' },
+    },
+    { label: 'Reset progress', disabled: isBusy, run: () => { pendingConfirmation.value = 'reset' } },
+    { label: 'Generate AI data', disabled: isBusy, run: generateAiData },
+    {
+      label: 'Classify with AI',
+      title: 'Classify the selected cards that are not classified yet',
+      disabled: cannotClassify,
+      run: () => classifySelection(false),
+    },
+    {
+      label: 'Reclassify with AI',
+      title: 'Classify all selected cards again, replacing their categories',
+      disabled: cannotClassify,
+      run: () => { pendingConfirmation.value = 'reclassify' },
+    },
+    { label: 'Delete', disabled: isBusy, isDanger: true, isPrimary: true, run: () => { pendingConfirmation.value = 'delete' } },
+  ]
+})
+const visibleActions = computed<BulkAction[]>(() => actions.value.filter(action => !isMobile.value || action.isPrimary))
+const menuActions = computed<BulkAction[]>(() => actions.value.filter(action => !visibleActions.value.includes(action)))
 
 // A confirmation is for the selection it was asked about
 watch(selectedIds, () => {
-  isConfirmingReclassify.value = false
   pendingConfirmation.value = null
 })
+
+function onMenuSelect(event: Event): void {
+  if (!(event instanceof WaSelectEvent)) return
+  const item = event.detail.item
+  if (!(item instanceof WaDropdownItem)) return
+  menuActions.value.find(action => action.label === item.value)?.run()
+}
 
 function runConfirmed(action: () => Promise<void>): void {
   pendingConfirmation.value = null
   void action()
 }
 
-function countCards(count: number): string {
-  return `${count} card${count === 1 ? '' : 's'}`
-}
-
 // Runs in the background with its own progress line, so the selection is released right away
 function classifySelection(force: boolean): void {
   const ids = [...selectedIds.value]
-  isConfirmingReclassify.value = false
   selectedIds.value = new Set()
   void classifySelected(ids, force)
 }
@@ -112,15 +169,6 @@ function classifySelection(force: boolean): void {
   background-color: var(--wa-color-neutral-fill-quiet);
   border: var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border);
   border-radius: var(--wa-border-radius-m);
-}
-
-.card-bulk-toolbar__confirm {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--wa-space-xs);
-  flex-basis: 100%;
-  font-size: var(--wa-font-size-s);
 }
 
 .card-bulk-toolbar__count {

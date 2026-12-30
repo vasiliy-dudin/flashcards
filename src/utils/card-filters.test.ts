@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Card } from '../types'
 import {
   cardMatchesCategories,
+  cardMatchesSearch,
   cardMatchesTags,
   cardMatchesKeywords,
   categoryFilterOptions,
@@ -19,6 +20,20 @@ function makeCard(overrides: Partial<Card>): Card {
     scheduledDays: 0, learningStep: 0, ...overrides,
   }
 }
+
+describe('cardMatchesSearch', () => {
+  const card = makeCard({ word: 'Come round', definition: 'Приходить в гости' })
+
+  it('finds a card by its word or its translation, ignoring case and outer spaces', () => {
+    expect(cardMatchesSearch(card, 'come')).toBe(true)
+    expect(cardMatchesSearch(card, ' приходить ')).toBe(true)
+    expect(cardMatchesSearch(card, 'leave')).toBe(false)
+  })
+
+  it('matches every card when the search is empty', () => {
+    expect(cardMatchesSearch(card, '  ')).toBe(true)
+  })
+})
 
 describe('cardMatchesTags', () => {
   const card = makeCard({ tags: ['Phrasal-verb/Get', 'Money'] })

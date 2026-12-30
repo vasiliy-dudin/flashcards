@@ -1,86 +1,74 @@
 <template>
-  <template v-if="cards.length === 0">
-    <p class="card-table__empty">No cards here yet.</p>
-  </template>
-  <template v-else>
-    <div v-if="showColumnPicker" class="card-table__toolbar">
-      <MultiSelectDropdown
-        label="Columns"
-        placement="bottom-end"
-        :options="COLUMN_OPTIONS"
-        :model-value="settingsStore.settings.enabledTableColumns"
-        @update:model-value="settingsStore.updateSettings({ enabledTableColumns: $event })"
-      />
-    </div>
-    <div class="card-table-wrap">
-      <table class="card-table">
-        <thead>
-          <tr>
-            <th class="card-table__th card-table__th--checkbox"></th>
-            <template v-for="colDef in enabledColumnDefs" :key="colDef.id">
-              <th v-if="colDef.id === 'transcription'" class="card-table__th card-table__th--audio"></th>
-              <th class="card-table__th">{{ colDef.label }}</th>
-            </template>
-            <th class="card-table__th card-table__th--actions"></th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="card in props.cards"
-            :key="card.id"
-            class="card-table__row"
-            :class="{ 'is-selected': selectedIds.has(card.id) }"
-            @mousedown.shift.prevent
-            @click="onRowClick(card, $event)"
-          >
-            <td class="card-table__td card-table__td--checkbox" @click.stop>
-              <wa-checkbox
-                class="wa-visually-hidden-label"
-                :checked="selectedIds.has(card.id)"
-                @change="onCheckboxChange(card)"
-              >Select {{ card.word }}</wa-checkbox>
+  <div class="card-table-wrap">
+    <table class="card-table">
+      <thead>
+        <tr>
+          <th class="card-table__th card-table__th--checkbox"></th>
+          <template v-for="colDef in enabledColumnDefs" :key="colDef.id">
+            <th v-if="colDef.id === 'transcription'" class="card-table__th card-table__th--audio"></th>
+            <th class="card-table__th">{{ colDef.label }}</th>
+          </template>
+          <th class="card-table__th card-table__th--actions"></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr
+          v-for="card in props.cards"
+          :key="card.id"
+          class="card-table__row"
+          :class="{ 'is-selected': selectedIds.has(card.id) }"
+          @mousedown.shift.prevent
+          @click="onRowClick(card, $event)"
+        >
+          <td class="card-table__td card-table__td--checkbox" @click.stop>
+            <wa-checkbox
+              class="wa-visually-hidden-label"
+              :checked="selectedIds.has(card.id)"
+              @change="onCheckboxChange(card)"
+            >Select {{ card.word }}</wa-checkbox>
+          </td>
+          <template v-for="colDef in enabledColumnDefs" :key="colDef.id">
+            <td v-if="colDef.id === 'transcription'" class="card-table__td card-table__td--audio">
+              <span v-if="cardsStore.aiActivityLabel(card.id)" class="card-table__spinner" role="status">
+                <wa-spinner />
+                <span class="wa-visually-hidden">{{ cardsStore.aiActivityLabel(card.id) }}</span>
+              </span>
+              <AppButton
+                v-else
+                appearance="plain"
+                size="s"
+                :disabled="!card.audioUrl"
+                @click.stop="playAudio(card)"
+              ><wa-icon library="outline" name="play" label="Play pronunciation" /></AppButton>
             </td>
-            <template v-for="colDef in enabledColumnDefs" :key="colDef.id">
-              <td v-if="colDef.id === 'transcription'" class="card-table__td card-table__td--audio">
-                <span v-if="cardsStore.aiActivityLabel(card.id)" class="card-table__spinner" role="status">
-                  <wa-spinner />
-                  <span class="wa-visually-hidden">{{ cardsStore.aiActivityLabel(card.id) }}</span>
+            <td
+              class="card-table__td"
+              :class="{ 'card-table__td--word': colDef.id === 'word', 'wa-text-nowrap': DATE_COLUMNS.includes(colDef.id) }"
+            >
+              <template v-if="colDef.id === 'dueDate'">
+                <span v-if="isCardInReview(card)" class="card-table__due" :class="dueBadgeClass(card.dueDate)">
+                  {{ formatDate(card.dueDate) }}
                 </span>
-                <AppButton
-                  v-else
-                  appearance="plain"
-                  size="s"
-                  :disabled="!card.audioUrl"
-                  @click.stop="playAudio(card)"
-                ><wa-icon library="outline" name="play" label="Play pronunciation" /></AppButton>
-              </td>
-              <td
-                class="card-table__td"
-                :class="{ 'card-table__td--word': colDef.id === 'word' }"
-              >
-                <template v-if="colDef.id === 'dueDate'">
-                  <span v-if="isCardInReview(card)" class="card-table__due" :class="dueBadgeClass(card.dueDate)">
-                    {{ formatDate(card.dueDate) }}
-                  </span>
-                  <span v-else class="card-table__due is-inactive">{{ NOT_IN_REVIEW_LABEL }}</span>
-                </template>
-                <template v-else-if="colDef.id === 'tags'">
-                  {{ card.tags.join(', ') }}
-                </template>
-                <template v-else>
-                  {{ getCellText(card, colDef.id) }}
-                  <ClassificationWarning v-if="colDef.id === 'word'" :card-id="card.id" />
-                </template>
-              </td>
-            </template>
-            <td class="card-table__td card-table__td--actions" @click.stop>
-              <CardActionMenu :card="card" appearance="plain" @edit="editingCard = card" />
+                <span v-else class="card-table__due is-inactive">{{ NOT_IN_REVIEW_LABEL }}</span>
+              </template>
+              <template v-else-if="colDef.id === 'tags'">
+                {{ card.tags.join(', ') }}
+              </template>
+              <template v-else-if="colDef.id === 'word'">
+                <!-- The click bubbles to the row, which opens the card -->
+                <button type="button" class="text-button">{{ card.word }}</button>
+                <ClassificationWarning :card-id="card.id" />
+              </template>
+              <template v-else>{{ getCellText(card, colDef.id) }}</template>
             </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </template>
+          </template>
+          <td class="card-table__td card-table__td--actions" @click.stop>
+            <CardActionMenu :card="card" appearance="plain" @edit="editingCard = card" />
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
 
   <CardEditModal
     v-if="editingCard"
@@ -96,13 +84,12 @@ import type { Card, TableColumnId } from '../types'
 import { ALL_TABLE_COLUMNS } from '../types'
 import { formatDate } from '../utils/formatDate'
 import { getCardDueStatus, isCardInReview, NOT_IN_REVIEW_LABEL } from '../utils/cardStatus'
+import { TABLE_COLUMN_LABELS } from '../utils/tableColumns'
 import { useSettingsStore } from '../stores/settings'
 import { useCardsStore } from '../stores/cards'
 import AppButton from './AppButton.vue'
 import CardActionMenu from './CardActionMenu.vue'
 import ClassificationWarning from './ClassificationWarning.vue'
-import MultiSelectDropdown from './MultiSelectDropdown.vue'
-import type { MultiSelectOption } from './MultiSelectDropdown.vue'
 import CardEditModal from './CardEditModal.vue'
 
 interface ColumnDef {
@@ -110,25 +97,11 @@ interface ColumnDef {
   label: string
 }
 
-const COLUMN_DEFS: Record<TableColumnId, ColumnDef> = {
-  word:          { id: 'word',          label: 'Word' },
-  translation:   { id: 'translation',   label: 'Translation' },
-  transcription: { id: 'transcription', label: 'Transcription' },
-  tags:          { id: 'tags',          label: 'Tags' },
-  categories:    { id: 'categories',    label: 'Categories' },
-  interval:      { id: 'interval',      label: 'Interval' },
-  dueDate:       { id: 'dueDate',       label: 'Due date' },
-  createdAt:     { id: 'createdAt',     label: 'Created' },
-}
+const DATE_COLUMNS: readonly TableColumnId[] = ['dueDate', 'createdAt']
 
 const props = withDefaults(
-  defineProps<{
-    cards: Card[]
-    selectedIds?: Set<string>
-    /** Off for every table after the first when a list is split into sections */
-    showColumnPicker?: boolean
-  }>(),
-  { selectedIds: () => new Set<string>(), showColumnPicker: true }
+  defineProps<{ cards: Card[]; selectedIds?: Set<string> }>(),
+  { selectedIds: () => new Set<string>() }
 )
 const emit = defineEmits<{
   open: [card: Card]
@@ -139,15 +112,10 @@ const settingsStore = useSettingsStore()
 const cardsStore = useCardsStore()
 const editingCard = ref<Card | null>(null)
 
-const COLUMN_OPTIONS: MultiSelectOption<TableColumnId>[] = ALL_TABLE_COLUMNS.map(id => ({
-  value: id,
-  label: COLUMN_DEFS[id].label,
-}))
-
 const enabledColumnDefs = computed<ColumnDef[]>(() =>
   ALL_TABLE_COLUMNS
     .filter(id => settingsStore.settings.enabledTableColumns.includes(id))
-    .map(id => COLUMN_DEFS[id])
+    .map(id => ({ id, label: TABLE_COLUMN_LABELS[id] }))
 )
 
 const lastSelectedId = ref<string | null>(null)
@@ -263,12 +231,12 @@ function playAudio(card: Card): void {
 }
 
 .card-table__due {
-  &.is-overdue {
-    color: var(--wa-color-danger-on-quiet);
-  }
-
   &.is-due {
     color: var(--wa-color-warning-on-quiet);
+  }
+
+  &.is-overdue {
+    color: var(--wa-color-text-normal);
   }
 
   &.is-future {
@@ -311,15 +279,10 @@ function playAudio(card: Card): void {
   text-align: center;
 }
 
-.card-table__empty {
-  font-size: var(--wa-font-size-s);
-  color: var(--wa-color-text-quiet);
-  font-style: italic;
-}
-
-.card-table__toolbar {
-  display: flex;
-  justify-content: flex-end;
-  padding-bottom: var(--wa-space-s);
+@media (max-width: #{$bp-mobile}) {
+  // Rows scroll with the page; a table squeezed into the space left over showed only two of them
+  .card-table-wrap {
+    flex-shrink: 0;
+  }
 }
 </style>

@@ -12,6 +12,12 @@ const NOT_CLASSIFIED_LABEL = 'Not classified'
 // A word on a single card would only repeat the search box and make the list long
 const MIN_KEYWORD_CARDS = 2
 
+/** Returns true when the word or the translation contains the text; an empty search matches every card. */
+export function cardMatchesSearch(card: Card, searchText: string): boolean {
+  const query = searchText.trim().toLowerCase()
+  return card.word.toLowerCase().includes(query) || card.definition.toLowerCase().includes(query)
+}
+
 /** Returns true when the card has one of the tags or a tag nested under one; no tags selected matches every card. */
 export function cardMatchesTags(card: Card, selectedTags: readonly string[]): boolean {
   if (selectedTags.length === 0) return true

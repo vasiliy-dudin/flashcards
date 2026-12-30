@@ -1,6 +1,5 @@
 <template>
-  <p v-if="cards.length === 0" class="card-grid__empty">No cards here yet.</p>
-  <ul v-else class="card-grid" :class="{ 'has-selection': selectedIds.size > 0 }">
+  <ul class="card-grid" :class="{ 'has-selection': selectedIds.size > 0 }">
     <li
       v-for="card in cards"
       :key="card.id"
@@ -143,10 +142,9 @@ function onItemClick(card: Card, event: MouseEvent): void {
 // When any card is selected, show all checkboxes
 .card-grid.has-selection .card-grid__checkbox { opacity: 1; }
 
-.card-grid__empty {
-  font-size: var(--wa-font-size-s);
-  color: var(--wa-color-text-quiet);
-  font-style: italic;
+// A touch screen has no hover to bring the checkboxes up
+@media (hover: none) {
+  .card-grid__checkbox { opacity: 1; }
 }
 
 @media (max-width: #{$bp-mobile}) {

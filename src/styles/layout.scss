@@ -57,6 +57,19 @@ body {
   line-height: var(--wa-line-height-condensed);
 }
 
+// A real button that reads as the text around it; opens a card from the keyboard, where its tile or row cannot.
+.text-button {
+  height: auto;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
 // A checkbox with a hidden label keeps the gap reserved for it; drop it so the box centers.
 wa-checkbox.wa-visually-hidden-label::part(control) {
   margin-inline-end: 0;

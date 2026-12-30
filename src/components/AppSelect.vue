@@ -1,6 +1,5 @@
 <template>
   <wa-select
-    class="wa-visually-hidden-label"
     :label="label"
     :value="modelValue"
     :size="size"
@@ -18,9 +17,8 @@ export interface SelectOption<V extends string> {
   label: string
 }
 
-const { options, size = 's' } = defineProps<{
+const { options, size = 'm' } = defineProps<{
   modelValue: T
-  /** Read by screen readers; visually hidden because toolbar selects are self-explanatory. */
   label: string
   options: SelectOption<T>[]
   size?: 's' | 'm'

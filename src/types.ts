@@ -65,6 +65,9 @@ export interface Tag {
 export const THEMES = ['dark', 'light'] as const
 export type Theme = typeof THEMES[number]
 
+export const VIEW_MODES = ['grid', 'table'] as const
+export type ViewMode = typeof VIEW_MODES[number]
+
 export type SortKey = 'createdAt' | 'word' | 'dueDate' | 'interval'
 export type SortDir = 'asc' | 'desc'
 export type SortValue = `${SortKey}:${SortDir}`
@@ -84,6 +87,8 @@ export interface DeviceSettings {
   showTranslation: boolean
   /** UI color scheme */
   theme: Theme
+  /** How card lists are shown */
+  viewMode: ViewMode
   /** Columns visible in table view */
   enabledTableColumns: TableColumnId[]
   /** Automatically play audio when a card is revealed during review */
@@ -95,6 +100,7 @@ export type SettingsConfig = SharedSettings & DeviceSettings
 const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   showTranslation: true,
   theme: 'light',
+  viewMode: 'grid',
   enabledTableColumns: [...DEFAULT_TABLE_COLUMNS],
   autoPlayAudio: false,
 }
