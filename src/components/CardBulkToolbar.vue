@@ -3,7 +3,7 @@
     <span class="card-bulk-toolbar__count">{{ selectedIds.size }} selected</span>
     <AppButton size="s" :disabled="isBulkLoading" @click="sendToReview">Send to review</AppButton>
     <AppButton size="s" :disabled="isBulkLoading" @click="removeFromReview">Remove from review</AppButton>
-    <AppButton size="s" :disabled="isBulkLoading" @click="resetProgress">Reset progress</AppButton>
+    <AppButton size="s" :disabled="isBulkLoading" @click="pendingConfirmation = 'reset'">Reset progress</AppButton>
     <AppButton size="s" :disabled="isBulkLoading" @click="generateAiData">Generate AI data</AppButton>
     <AppButton
       size="s"
@@ -17,7 +17,7 @@
       title="Classify all selected cards again, replacing their categories"
       @click="isConfirmingReclassify = true"
     >Reclassify with AI</AppButton>
-    <AppButton variant="danger" size="s" :disabled="isBulkLoading" @click="deleteSelected">Delete</AppButton>
+    <AppButton variant="danger" size="s" :disabled="isBulkLoading" @click="pendingConfirmation = 'delete'">Delete</AppButton>
     <AppButton size="s" @click="selectedIds = new Set()">Clear</AppButton>
     <div v-if="isConfirmingReclassify" class="card-bulk-toolbar__confirm" role="alert">
       <span>Reclassify {{ countCards(selectedIds.size) }} with AI? Their categories are replaced, including ones you set by hand.</span>
@@ -25,6 +25,20 @@
       <AppButton variant="brand" appearance="accent" size="s" @click="classifySelection(true)">Reclassify</AppButton>
     </div>
   </div>
+  <ConfirmDialog
+    v-if="pendingConfirmation === 'delete'"
+    :label="`Delete ${countCards(selectedIds.size)}?`"
+    confirm-label="Delete"
+    @confirm="runConfirmed(deleteSelected)"
+    @cancel="pendingConfirmation = null"
+  >They will be removed permanently. This cannot be undone.</ConfirmDialog>
+  <ConfirmDialog
+    v-if="pendingConfirmation === 'reset'"
+    :label="`Reset progress of ${countCards(selectedIds.size)}?`"
+    confirm-label="Reset progress"
+    @confirm="runConfirmed(resetProgress)"
+    @cancel="pendingConfirmation = null"
+  >They will become new again, and their intervals and due dates will start over. This cannot be undone.</ConfirmDialog>
   <wa-callout v-if="bulkGenerateError" variant="danger" size="s">{{ bulkGenerateError }}</wa-callout>
   <wa-callout v-if="classifyProgress" variant="brand" size="s" role="status">
     <wa-spinner slot="icon" />
@@ -39,6 +53,7 @@ import { useBulkCardActions } from '../composables/useBulkCardActions'
 import { useBulkClassify } from '../composables/useBulkClassify'
 import { useOnline } from '../composables/useOnline'
 import AppButton from './AppButton.vue'
+import ConfirmDialog from './ConfirmDialog.vue'
 
 const selectedIds = defineModel<Set<string>>('selectedIds', { required: true })
 
@@ -60,9 +75,19 @@ const {
 } = useBulkClassify()
 
 const isConfirmingReclassify = ref(false)
+/** Action waiting for the user's answer in a dialog, because it cannot be undone */
+const pendingConfirmation = ref<'delete' | 'reset' | null>(null)
 
 // A confirmation is for the selection it was asked about
-watch(selectedIds, () => { isConfirmingReclassify.value = false })
+watch(selectedIds, () => {
+  isConfirmingReclassify.value = false
+  pendingConfirmation.value = null
+})
+
+function runConfirmed(action: () => Promise<void>): void {
+  pendingConfirmation.value = null
+  void action()
+}
 
 function countCards(count: number): string {
   return `${count} card${count === 1 ? '' : 's'}`
